@@ -8,7 +8,7 @@ import { TripGroup } from "./Trips";
 import TripForm from "../components/TripForm";
 
 export default function VehiclesPage({ vehicles, trips, locations, personnel, brokers = [], onOpenTripReview }) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isMainAdmin } = useAuth();
   const [addOpen, setAddOpen] = useState(false);
   const [editVeh, setEditVeh] = useState(null);
   const [delVeh, setDelVeh] = useState(null);
@@ -44,7 +44,7 @@ export default function VehiclesPage({ vehicles, trips, locations, personnel, br
       try {
         const amountPaid = newStatus === "Paid" ? Number(trip.revenue)
           : newStatus === "Pending" ? 0
-          : Number(trip.amountPaid || 0);
+            : Number(trip.amountPaid || 0);
         await tripService.markPaid(trip.id, amountPaid, newStatus);
       }
       catch (e) { alert(e.message); }
@@ -83,14 +83,14 @@ export default function VehiclesPage({ vehicles, trips, locations, personnel, br
               No trips logged yet
             </div>
           ) : groupedTrips.map(group => (
-          <TripGroup 
-              key={group.date} 
-              group={group} 
-              isAdmin={isAdmin} 
-              onEdit={setEditTrip} 
-              onDel={setDelTrip} 
-              onStatusChange={handleStatusChange} 
-              markingPaid={markingPaid} 
+            <TripGroup
+              key={group.date}
+              group={group}
+              isAdmin={isAdmin}
+              onEdit={setEditTrip}
+              onDel={setDelTrip}
+              onStatusChange={handleStatusChange}
+              markingPaid={markingPaid}
               onOpenTripReview={onOpenTripReview}
             />
           ))}
@@ -121,7 +121,7 @@ export default function VehiclesPage({ vehicles, trips, locations, personnel, br
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-xl font-black text-slate-800">Vehicles</h2>
-        {isAdmin && (
+        {isMainAdmin && (
           <button onClick={() => setAddOpen(true)}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 hover:bg-emerald-700">
             + Add Vehicle
@@ -134,7 +134,7 @@ export default function VehiclesPage({ vehicles, trips, locations, personnel, br
           const vehTrips = trips.filter(t => t.lorry === v.plate);
           const sum = summarize(vehTrips);
           return (
-            <div key={v.id} 
+            <div key={v.id}
               className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm hover:shadow-md transition-shadow cursor-pointer"
               onClick={() => setSelectedVeh(v)}>
               {/* Card header: info on left, action buttons on right — never overlapping */}
@@ -148,7 +148,7 @@ export default function VehiclesPage({ vehicles, trips, locations, personnel, br
                   <p className="truncate text-xs text-slate-500 font-semibold">{v.name}</p>
                 </div>
                 {/* Right: action buttons — always on top right, never touching badge */}
-                {isAdmin && (
+                {isMainAdmin && (
                   <div className="flex gap-1 flex-shrink-0 ml-auto" onClick={e => e.stopPropagation()}>
                     <button onClick={() => setEditVeh(v)} className="rounded-lg bg-blue-50 p-2 text-blue-500 hover:bg-blue-100 hover:text-blue-700 transition-colors" title="Edit Vehicle">✏️</button>
                     <button onClick={() => setDelVeh(v)} className="rounded-lg bg-rose-50 p-2 text-rose-500 hover:bg-rose-100 hover:text-rose-700 transition-colors" title="Delete Vehicle">🗑️</button>
@@ -173,8 +173,8 @@ export default function VehiclesPage({ vehicles, trips, locations, personnel, br
         })}
         {vehicles.length === 0 && (
           <div className="col-span-full rounded-2xl border-2 border-dashed border-slate-200 py-12 text-center text-slate-400">
-            <p className="mb-4">{isAdmin ? "No vehicles registered" : "No vehicles assigned to your account"}</p>
-            {isAdmin && (
+            <p className="mb-4">{isMainAdmin ? "No vehicles registered" : "No vehicles assigned to your account"}</p>
+            {isMainAdmin && (
               <button onClick={async () => {
                 await vehicleService.add({ plate: "KBZ", name: "Lorry KBZ", status: "Active", notes: "Legacy migrated vehicle" });
                 await vehicleService.add({ plate: "KBL", name: "Lorry KBL", status: "Active", notes: "Legacy migrated vehicle" });
@@ -201,7 +201,7 @@ export default function VehiclesPage({ vehicles, trips, locations, personnel, br
             <div className="flex gap-3">
               <button onClick={() => setDelVeh(null)} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
               <button onClick={async () => {
-                try { await vehicleService.delete(delVeh.id); setDelVeh(null); } 
+                try { await vehicleService.delete(delVeh.id); setDelVeh(null); }
                 catch (e) { alert(e.message); }
               }} className="flex-1 rounded-xl bg-rose-600 py-2.5 text-sm font-bold text-white hover:bg-rose-700">Delete</button>
             </div>
@@ -225,7 +225,7 @@ function VehicleForm({ initial, onSave, onCancel }) {
     try {
       await onSave({ plate: plate.trim().toUpperCase(), name: name.trim(), status, notes: notes.trim() });
       onCancel();
-    } catch (e) { alert(e.message); } 
+    } catch (e) { alert(e.message); }
     finally { setSaving(false); }
   };
 

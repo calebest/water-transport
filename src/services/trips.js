@@ -166,10 +166,10 @@ const fetchTrips = async () => {
 };
 
 export const tripService = {
-  add: async (data, { userId = null, isAdmin = false, earningsRate = null } = {}) => {
+  add: async (data, { userId = null, isAdmin = false, earningsRate = null, directApproval = false } = {}) => {
     const fields = calcFields(data);
-    // Non-admin (driver / conductor) submissions must always be approved by admin before being stored
-    const isApproved = Boolean(isAdmin);
+    // Approved immediately if user is admin/owner or Direct Approval Workflow is enabled
+    const isApproved = Boolean(isAdmin || directApproval);
     
     let tripData = applyEarningsSnapshot({
       ...data,
@@ -224,7 +224,7 @@ export const tripService = {
       const cleanedExpenses = { ...(tripData.expenses || {}) };
       delete cleanedExpenses._rejectionReason;
 
-      const shouldApprove = Boolean(isAdmin && directApproval);
+      const shouldApprove = Boolean(directApproval);
 
       const finalTripData = {
         ...tripData,
@@ -254,8 +254,8 @@ export const tripService = {
         afterData: payload,
       });
       notifyDbMutated('trips', 'PATCH');
-    } else if (isAdmin) {
-      // Admin editing an already approved trip
+    } else if (isAdmin || directApproval) {
+      // Admin (or non-admin when Direct Approval is enabled) editing an already approved trip
       const cleanedExpenses = { ...(tripData.expenses || {}) };
       delete cleanedExpenses._rejectionReason;
 

@@ -3,7 +3,7 @@ import { supabase } from "../services/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { Badge, Modal } from "../components/ui";
 
-const ROLES = ["viewer", "driver", "conductor", "broker", "owner", "admin"];
+const ROLES = ["viewer", "driver", "conductor", "broker", "manager", "owner", "admin"];
 
 const emptyForm = { email: "", password: "", name: "", phone: "", role: "driver", assigned_vehicles: [] };
 

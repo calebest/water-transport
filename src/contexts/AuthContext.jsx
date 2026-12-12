@@ -87,19 +87,21 @@ export function AuthProvider({ children }) {
     if (error) throw error;
   };
 
-  const userRole    = profile?.role?.toLowerCase();
-  const isAdmin     = userRole === "admin";
-  const isOwner     = userRole === "owner";
+  const userRole     = profile?.role?.toLowerCase();
+  const isMainAdmin  = userRole === "admin";
+  const isManager    = userRole === "manager";
+  const isAdmin      = isMainAdmin || isManager;
+  const isOwner      = userRole === "owner";
   const isPrivileged = isAdmin || isOwner;
-  const isDriver    = userRole === "driver";
-  const isConductor = userRole === "conductor";
-  const canAddTrips = isAdmin || isDriver || isConductor;
-  const userId      = user?.id || null;
-  const personnelId = profile?.personnel_id || null; // Supabase uses snake_case typically
+  const isDriver     = userRole === "driver";
+  const isConductor  = userRole === "conductor";
+  const canAddTrips  = isAdmin || isDriver || isConductor;
+  const userId       = user?.id || null;
+  const personnelId  = profile?.personnel_id || null; // Supabase uses snake_case typically
   const assignedVehicleIds = Array.isArray(profile?.assigned_vehicles) ? profile.assigned_vehicles : [];
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, login, logout, isAdmin, isOwner, isPrivileged, isDriver, isConductor, canAddTrips, userId, personnelId, assignedVehicleIds }}>
+    <AuthContext.Provider value={{ user, profile, loading, login, logout, isMainAdmin, isManager, isAdmin, isOwner, isPrivileged, isDriver, isConductor, canAddTrips, userId, personnelId, assignedVehicleIds }}>
       {children}
     </AuthContext.Provider>
   );

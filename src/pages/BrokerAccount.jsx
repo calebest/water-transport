@@ -742,7 +742,7 @@ function BrokerStatementModal({ open, onClose, broker, availableLorries, current
   );
 }
 
-export default function BrokerAccountPage({ isAdmin, brokers = [], vehicles = [], trips = [], globalVehicle, setGlobalVehicle, linkedBrokerId }) {
+export default function BrokerAccountPage({ isAdmin, isMainAdmin = false, brokers = [], vehicles = [], trips = [], globalVehicle, setGlobalVehicle, linkedBrokerId }) {
   const [activeBrokerId, setActiveBrokerId] = useState(() => {
     if (!isAdmin && linkedBrokerId) return linkedBrokerId;
     return localStorage.getItem("wt_broker_activeId") || "";
@@ -811,12 +811,12 @@ export default function BrokerAccountPage({ isAdmin, brokers = [], vehicles = []
   );
 
   const scopedLedger = useMemo(() => {
-    if (isAdmin) return ledger;
+    if (isMainAdmin) return ledger;
     return ledger.filter(e => {
       const lorry = e.lorry || e.trips?.lorry;
       return lorry ? allowedPlates.has(lorry) : false;
     });
-  }, [ledger, isAdmin, allowedPlates]);
+  }, [ledger, isMainAdmin, allowedPlates]);
 
   const availableLorries = useMemo(() => {
     const plates = new Set();

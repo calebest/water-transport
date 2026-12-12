@@ -45,30 +45,30 @@ import ActivityLogsPage from "./pages/ActivityLogs";
 import "./App.css";
 
 const NAV_ITEMS = [
-  { id: "dashboard", label: "Dashboard", icon: "📊", roleAccess: ["admin", "owner", "broker", "driver", "conductor"], group: "Dashboard" },
-  { id: "ai-assistant", label: "AI Assistant", icon: "🤖", roleAccess: ["admin", "owner"], group: "Operations" },
-  { id: "trips", label: "Trips", icon: "🚛", roleAccess: ["admin", "owner", "broker", "driver", "conductor"], group: "Operations" },
-  { id: "daily-mileage", label: "Daily Mileage", icon: "🛣️", roleAccess: ["admin", "owner", "driver", "conductor"], group: "Operations" },
-  { id: "locations", label: "Locations", icon: "📍", roleAccess: ["admin", "owner"], group: "Operations" },
-  { id: "vehicles", label: "Vehicles", icon: "🚚", roleAccess: ["admin", "owner", "broker", "driver", "conductor"], group: "Operations" },
-  { id: "maintenance", label: "Maintenance", icon: "🔧", roleAccess: ["admin", "owner", "driver", "conductor"], group: "Operations" },
+  { id: "dashboard", label: "Dashboard", icon: "📊", roleAccess: ["admin", "manager", "owner", "broker", "driver", "conductor"], group: "Dashboard" },
+  { id: "ai-assistant", label: "AI Assistant", icon: "🤖", roleAccess: ["admin", "manager", "owner"], group: "Operations" },
+  { id: "trips", label: "Trips", icon: "🚛", roleAccess: ["admin", "manager", "owner", "broker", "driver", "conductor"], group: "Operations" },
+  { id: "daily-mileage", label: "Daily Mileage", icon: "🛣️", roleAccess: ["admin", "manager", "owner", "driver", "conductor"], group: "Operations" },
+  { id: "locations", label: "Locations", icon: "📍", roleAccess: ["admin", "manager", "owner"], group: "Operations" },
+  { id: "vehicles", label: "Vehicles", icon: "🚚", roleAccess: ["admin", "manager", "owner", "broker", "driver", "conductor"], group: "Operations" },
+  { id: "maintenance", label: "Maintenance", icon: "🔧", roleAccess: ["admin", "manager", "owner", "driver", "conductor"], group: "Operations" },
 
-  { id: "financial-reconciliation", label: "Reconciliation", icon: "⚖️", roleAccess: ["admin", "owner"], group: "Finance" },
-  { id: "payment-records", label: "Payment Records", icon: "💰", roleAccess: ["admin", "owner"], group: "Finance" },
-  { id: "broker-account", label: "Broker Ledger", icon: "🏢", roleAccess: ["admin", "owner", "broker"], group: "Finance" },
-  { id: "broker-reconcile", label: "Close Period", icon: "✔️", roleAccess: ["admin", "owner"], group: "Finance" },
-  { id: "reports", label: "Reports", icon: "📄", roleAccess: ["admin", "owner", "driver", "conductor"], group: "Finance" },
+  { id: "financial-reconciliation", label: "Reconciliation", icon: "⚖️", roleAccess: ["admin", "manager", "owner"], group: "Finance" },
+  { id: "payment-records", label: "Payment Records", icon: "💰", roleAccess: ["admin", "manager", "owner"], group: "Finance" },
+  { id: "broker-account", label: "Broker Ledger", icon: "🏢", roleAccess: ["admin", "manager", "owner", "broker"], group: "Finance" },
+  { id: "broker-reconcile", label: "Close Period", icon: "✔️", roleAccess: ["admin", "manager", "owner"], group: "Finance" },
+  { id: "reports", label: "Reports", icon: "📄", roleAccess: ["admin", "manager", "owner", "driver", "conductor"], group: "Finance" },
 
-  { id: "personnel-account", label: "My Account", icon: "💳", roleAccess: ["admin", "owner", "driver", "conductor"], group: "Team & Contacts" },
+  { id: "personnel-account", label: "My Account", icon: "💳", roleAccess: ["admin", "manager", "owner", "driver", "conductor"], group: "Team & Contacts" },
   { id: "personnel", label: "Personnel", icon: "👤", adminOnly: true, group: "Team & Contacts" },
   { id: "brokers", label: "Brokers", icon: "🤝", adminOnly: true, group: "Team & Contacts" },
-  { id: "users", label: "Users", icon: "👥", adminOnly: true, group: "Team & Contacts" },
+  { id: "users", label: "Users", icon: "👥", mainAdminOnly: true, group: "Team & Contacts" },
 
-  { id: "marketing-studio", label: "Cards & Posters", icon: "📇", roleAccess: ["admin", "owner"], group: "System" },
-  { id: "website-cms", label: "Website CMS", icon: "🌐", adminOnly: true, group: "System" },
-  { id: "activity-logs", label: "Change Logs", icon: "📜", adminOnly: true, group: "System" },
-  { id: "settings", label: "Settings", icon: "⚙️", adminOnly: true, group: "System" },
-  { id: "backup", label: "Backup", icon: "💾", adminOnly: true, group: "System" },
+  { id: "marketing-studio", label: "Cards & Posters", icon: "📇", roleAccess: ["admin", "manager", "owner"], group: "System" },
+  { id: "website-cms", label: "Website CMS", icon: "🌐", mainAdminOnly: true, group: "System" },
+  { id: "activity-logs", label: "Change Logs", icon: "📜", mainAdminOnly: true, group: "System" },
+  { id: "settings", label: "Settings", icon: "⚙️", mainAdminOnly: true, group: "System" },
+  { id: "backup", label: "Backup", icon: "💾", mainAdminOnly: true, group: "System" },
 ];
 
 const ROUTE_BY_PATH = NAV_ITEMS.reduce((routes, item) => {
@@ -98,7 +98,7 @@ const getPageFromPath = () => {
 const getPathForPage = (page) => (page === "dashboard" ? "/" : `/${page}`);
 
 function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maintenance, settings, complaints, brokers = [], paymentRecords = [], financialDeductions = [], dailyMileage = [], refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage }) {
-  const { user, profile, logout, isAdmin, isOwner, isPrivileged, personnelId, canAddTrips, userId } = useAuth();
+  const { user, profile, logout, isMainAdmin, isManager, isAdmin, isOwner, isPrivileged, personnelId, canAddTrips, userId } = useAuth();
   const [page, setPage] = useState(getPageFromPath);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reviewTrip, setReviewTrip] = useState(null);
@@ -125,10 +125,10 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
   }, []);
 
   useEffect(() => {
-    if (!isAdmin && globalVehicle !== "all" && !vehicles.some(v => v.plate === globalVehicle)) {
+    if (!isMainAdmin && globalVehicle !== "all" && !vehicles.some(v => v.plate === globalVehicle)) {
       handleSetGlobalVehicle("all");
     }
-  }, [isAdmin, globalVehicle, vehicles, handleSetGlobalVehicle]);
+  }, [isMainAdmin, globalVehicle, vehicles, handleSetGlobalVehicle]);
 
   const navigateToPage = useCallback((nextPage, { replace = false } = {}) => {
     const path = getPathForPage(nextPage);
@@ -174,6 +174,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
 
   const navItems = NAV_ITEMS.filter(n => {
     if (n.id === "ai-assistant" && !isAIEnabled) return false;
+    if (n.mainAdminOnly) return isMainAdmin;
     if (n.adminOnly) return isAdmin;
     if (n.roleAccess) return n.roleAccess.includes(profile?.role);
     return true;
@@ -303,7 +304,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
         onGoToPayments={isPrivileged ? () => navigateToPage("payment-records") : null}
         onGoToReconciliation={isPrivileged ? () => navigateToPage("financial-reconciliation") : null}
         onGoToMarketing={isPrivileged ? () => navigateToPage("marketing-studio") : null}
-        onGoToSettings={isAdmin ? () => navigateToPage("settings") : null}
+        onGoToSettings={isMainAdmin ? () => navigateToPage("settings") : null}
         onGoToAIAssistant={isPrivileged && isAIEnabled ? () => navigateToPage("ai-assistant") : null}
         globalVehicle={globalVehicle}
         setGlobalVehicle={handleSetGlobalVehicle}
@@ -375,7 +376,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
       />
     ),
     "payment-records": <PaymentRecordsPage paymentRecords={paymentRecords} refreshPaymentRecords={refreshPaymentRecords} />,
-    "broker-account": <BrokerAccountPage isAdmin={isAdmin} brokers={brokers} vehicles={vehicles} trips={trips} globalVehicle={globalVehicle} setGlobalVehicle={handleSetGlobalVehicle} linkedBrokerId={personnelId} />,
+    "broker-account": <BrokerAccountPage isAdmin={isAdmin} isMainAdmin={isMainAdmin} brokers={brokers} vehicles={vehicles} trips={trips} globalVehicle={globalVehicle} setGlobalVehicle={handleSetGlobalVehicle} linkedBrokerId={personnelId} />,
     "broker-reconcile": <BrokerReconciliationPage brokers={brokers} />,
     "personnel-account": <PersonnelAccountPage isAdmin={isAdmin} personnelId={personnelId} personnelList={personnel} />,
     maintenance: <MaintenancePage maintenance={maintenance} vehicles={vehicles} />,
@@ -551,7 +552,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-700 truncate">{profile?.name}</p>
               <p className="text-[10px] text-slate-400 truncate mb-1">{user?.email}</p>
-              <Badge color={isAdmin ? "green" : isOwner ? "blue" : "slate"}>{profile?.role}</Badge>
+              <Badge color={isMainAdmin ? "green" : isManager ? "purple" : isOwner ? "blue" : "slate"}>{profile?.role}</Badge>
             </div>
           </div>
           <button onClick={logout}
@@ -581,7 +582,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Badge color={isAdmin ? "green" : isOwner ? "blue" : "slate"}>{profile?.role}</Badge>
+              <Badge color={isMainAdmin ? "green" : isManager ? "purple" : isOwner ? "blue" : "slate"}>{profile?.role}</Badge>
               {pendingCount > 0 && (
                 <span className="inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-full bg-rose-500 text-white text-xs font-black">
                   {pendingCount}
@@ -735,7 +736,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
 }
 
 function AppInner() {
-  const { user, loading, isAdmin, isPrivileged, isDriver, isConductor, personnelId, assignedVehicleIds } = useAuth();
+  const { user, loading, isMainAdmin, isPrivileged, isDriver, isConductor, personnelId, assignedVehicleIds } = useAuth();
   const [rawTrips, setRawTrips] = useState([]);
   const [locations, setLocations] = useState([]);
   const [rawVehicles, setRawVehicles] = useState([]);
@@ -812,19 +813,19 @@ function AppInner() {
     };
   }, [user, refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage]);
 
-  // Data Isolation for non-admins (restricted to vehicles assigned by main admin)
+  // Data Isolation for non-main-admins (restricted to vehicles assigned by main admin)
   const vehicles = useMemo(() => {
     if (!user) return [];
-    if (isAdmin) return rawVehicles;
+    if (isMainAdmin) return rawVehicles;
     const allowedIds = new Set(assignedVehicleIds);
     return rawVehicles.filter(v => allowedIds.has(v.id));
-  }, [rawVehicles, isAdmin, assignedVehicleIds]);
+  }, [rawVehicles, isMainAdmin, assignedVehicleIds]);
 
   const assignedPlates = useMemo(() => new Set(vehicles.map(v => v.plate)), [vehicles]);
 
   const trips = useMemo(() => {
     if (!user) return [];
-    if (isAdmin) return rawTrips;
+    if (isMainAdmin) return rawTrips;
     const vehicleScoped = rawTrips.filter(t => assignedPlates.has(t.lorry));
     if (isPrivileged || isDriver || isConductor) return vehicleScoped;
     const currentUserId = user?.id || user?.uid;
@@ -833,23 +834,23 @@ function AppInner() {
       t.conductorId === personnelId ||
       (currentUserId && t.submittedBy === currentUserId)
     );
-  }, [rawTrips, isAdmin, isPrivileged, isDriver, isConductor, assignedPlates, personnelId, user?.id, user?.uid]);
+  }, [rawTrips, isMainAdmin, isPrivileged, isDriver, isConductor, assignedPlates, personnelId, user?.id, user?.uid]);
 
   const scopedMaintenance = useMemo(() => {
     if (!user) return [];
-    if (isAdmin) return maintenance;
+    if (isMainAdmin) return maintenance;
     return maintenance.filter(m => assignedPlates.has(m.lorry));
-  }, [maintenance, isAdmin, assignedPlates]);
+  }, [maintenance, isMainAdmin, assignedPlates]);
 
   const scopedDailyMileage = useMemo(() => {
     if (!user) return [];
-    if (isAdmin) return dailyMileage;
+    if (isMainAdmin) return dailyMileage;
     const allowedIds = new Set(assignedVehicleIds);
     return dailyMileage.filter(m =>
       assignedPlates.has(m.vehicle_plate) ||
       (m.vehicle_id && allowedIds.has(m.vehicle_id))
     );
-  }, [dailyMileage, isAdmin, assignedPlates, assignedVehicleIds]);
+  }, [dailyMileage, isMainAdmin, assignedPlates, assignedVehicleIds]);
 
   const [viewMode, setViewMode] = useState(() => {
     const p = window.location.pathname.toLowerCase().replace(/\/+$/, "");
