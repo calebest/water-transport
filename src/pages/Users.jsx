@@ -5,13 +5,17 @@ import { Badge, Modal } from "../components/ui";
 
 const ROLES = ["viewer", "driver", "conductor", "broker", "owner", "admin"];
 
-const emptyForm = { email: "", password: "", name: "", phone: "", role: "driver" };
+const emptyForm = { email: "", password: "", name: "", phone: "", role: "driver", assigned_vehicles: [] };
 
-export default function UsersPage({ personnel = [], brokers = [] }) {
+export default function UsersPage({ personnel = [], brokers = [], vehicles = [] }) {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
   const [err, setErr] = useState("");
   const [editUser, setEditUser] = useState(null);
+  const [assignUser, setAssignUser] = useState(null);
+  const [assignSelection, setAssignSelection] = useState([]);
+  const [assignSaving, setAssignSaving] = useState(false);
+  const [assignErr, setAssignErr] = useState("");
   const [addModal, setAddModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [addForm, setAddForm] = useState(emptyForm);
@@ -38,6 +42,9 @@ export default function UsersPage({ personnel = [], brokers = [] }) {
           phone: profileMap.get(au.id)?.phone || au.phone || "",
           role: profileMap.get(au.id)?.role || "viewer",
           personnel_id: profileMap.get(au.id)?.personnel_id || null,
+          assigned_vehicles: Array.isArray(profileMap.get(au.id)?.assigned_vehicles)
+            ? profileMap.get(au.id).assigned_vehicles
+            : [],
           _hasProfile: profileMap.has(au.id),
         }));
         setUsers(merged);
@@ -97,6 +104,48 @@ export default function UsersPage({ personnel = [], brokers = [] }) {
     }
   };
 
+  const openAssignModal = (u) => {
+    setAssignUser(u);
+    setAssignSelection(Array.isArray(u.assigned_vehicles) ? u.assigned_vehicles : []);
+    setAssignErr("");
+  };
+
+  const toggleVehicleSelection = (vehicleId) => {
+    setAssignSelection((prev) =>
+      prev.includes(vehicleId) ? prev.filter((id) => id !== vehicleId) : [...prev, vehicleId]
+    );
+  };
+
+  const handleSaveVehicleAssignments = async () => {
+    if (!assignUser) return;
+    setAssignSaving(true);
+    setAssignErr("");
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .upsert({
+          id: assignUser.id,
+          role: assignUser.role,
+          name: assignUser.name,
+          phone: assignUser.phone,
+          personnel_id: assignUser.personnel_id || null,
+          assigned_vehicles: assignSelection,
+        });
+      if (error) throw error;
+      setAssignUser(null);
+      setTimeout(fetchProfiles, 300);
+    } catch (e) {
+      const msg = e.message || "Failed to save vehicle assignments.";
+      if (msg.toLowerCase().includes("assigned_vehicles")) {
+        setAssignErr("Database column 'assigned_vehicles' is missing. Please run supabase/vehicle_assignments.sql in Supabase SQL Editor first.");
+      } else {
+        setAssignErr(msg);
+      }
+    } finally {
+      setAssignSaving(false);
+    }
+  };
+
   const handleEditUser = async (e) => {
     e.preventDefault();
     const formData = new FormData(e.target);
@@ -130,6 +179,7 @@ export default function UsersPage({ personnel = [], brokers = [] }) {
           name: addForm.name,
           phone: addForm.phone,
           role: addForm.role,
+          assigned_vehicles: addForm.role === "admin" ? [] : addForm.assigned_vehicles,
         }),
       });
 
@@ -203,7 +253,7 @@ export default function UsersPage({ personnel = [], brokers = [] }) {
         <table className="w-full min-w-[540px] text-sm">
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50">
-              {["Name / Phone", "Email", "Role", "Linked Profile", "Actions"].map((h) => (
+              {["Name / Phone", "Email", "Role", "Linked Profile", "Assigned Vehicles", "Actions"].map((h) => (
                 <th
                   key={h}
                   className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-400"
@@ -216,7 +266,7 @@ export default function UsersPage({ personnel = [], brokers = [] }) {
           <tbody>
             {users.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-12 text-center text-slate-400">
+                <td colSpan={6} className="py-12 text-center text-slate-400">
                   No users yet
                 </td>
               </tr>
@@ -283,6 +333,39 @@ export default function UsersPage({ personnel = [], brokers = [] }) {
                         ))
                       )}
                     </select>
+                  </td>
+                  <td className="px-4 py-3">
+                    {u.role === "admin" ? (
+                      <Badge color="green">All Vehicles</Badge>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5 max-w-[200px]">
+                        {(u.assigned_vehicles || []).length === 0 ? (
+                          <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                            None
+                          </span>
+                        ) : (
+                          (u.assigned_vehicles || []).map((vid) => {
+                            const veh = vehicles.find((v) => v.id === vid);
+                            return (
+                              <span
+                                key={vid}
+                                className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-700"
+                              >
+                                {veh ? veh.plate : vid}
+                              </span>
+                            );
+                          })
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openAssignModal(u)}
+                          className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 transition-colors cursor-pointer"
+                          title="Assign vehicles"
+                        >
+                          Assign
+                        </button>
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
@@ -408,6 +491,62 @@ export default function UsersPage({ personnel = [], brokers = [] }) {
               ))}
             </select>
           </div>
+          {addForm.role !== "admin" && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-500">Assigned Vehicles</label>
+                {vehicles.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAddForm((prev) => ({
+                        ...prev,
+                        assigned_vehicles:
+                          prev.assigned_vehicles.length === vehicles.length ? [] : vehicles.map((v) => v.id),
+                      }))
+                    }
+                    className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 cursor-pointer"
+                  >
+                    {addForm.assigned_vehicles.length === vehicles.length ? "Clear All" : "Select All"}
+                  </button>
+                )}
+              </div>
+              {vehicles.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">No vehicles registered yet.</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto rounded-lg border border-slate-200 p-2.5 bg-slate-50">
+                  {vehicles.map((v) => {
+                    const checked = addForm.assigned_vehicles.includes(v.id);
+                    return (
+                      <label
+                        key={v.id}
+                        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                          checked
+                            ? "border-emerald-400 bg-emerald-50 text-emerald-800"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setAddForm((prev) => ({
+                              ...prev,
+                              assigned_vehicles: checked
+                                ? prev.assigned_vehicles.filter((id) => id !== v.id)
+                                : [...prev.assigned_vehicles, v.id],
+                            }))
+                          }
+                          className="accent-emerald-600"
+                        />
+                        <span className="truncate">{v.plate}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
           <div className="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-700">
             ⚠️ The user will be created immediately and can log in with these credentials.
           </div>
@@ -428,6 +567,100 @@ export default function UsersPage({ personnel = [], brokers = [] }) {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Assign Vehicles Modal */}
+      <Modal
+        open={!!assignUser}
+        onClose={() => setAssignUser(null)}
+        title={`Assign Vehicles — ${assignUser?.name || assignUser?.email || ""}`}
+      >
+        {assignUser && (
+          <div className="space-y-4">
+            <p className="text-xs text-slate-500">
+              Select the vehicles <strong>{assignUser.name || assignUser.email}</strong> ({assignUser.role}) is allowed to view and manage. They will only see information and records for the selected vehicles.
+            </p>
+            {assignErr && (
+              <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-600">
+                {assignErr}
+              </div>
+            )}
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-600">
+                {assignSelection.length} of {vehicles.length} selected
+              </span>
+              {vehicles.length > 0 && (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAssignSelection(vehicles.map((v) => v.id))}
+                    className="text-xs font-bold text-emerald-600 hover:text-emerald-700 cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => setAssignSelection([])}
+                    className="text-xs font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                </div>
+              )}
+            </div>
+            {vehicles.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400">
+                No vehicles registered yet. Add vehicles on the Vehicles page first.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                {vehicles.map((v) => {
+                  const checked = assignSelection.includes(v.id);
+                  return (
+                    <label
+                      key={v.id}
+                      className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition-colors ${
+                        checked
+                          ? "border-emerald-500 bg-emerald-50 text-emerald-900"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleVehicleSelection(v.id)}
+                        className="h-4 w-4 accent-emerald-600"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-black truncate">{v.plate}</div>
+                        {v.name && <div className="text-[11px] text-slate-500 truncate">{v.name}</div>}
+                      </div>
+                      <Badge color={v.status === "Active" ? "green" : "slate"}>{v.status}</Badge>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setAssignUser(null)}
+                className="flex-1 rounded-lg border border-slate-200 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveVehicleAssignments}
+                disabled={assignSaving}
+                className="flex-1 rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {assignSaving ? "Saving…" : "Save Assignments"}
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Delete Confirmation Modal */}

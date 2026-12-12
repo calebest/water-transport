@@ -1,6 +1,7 @@
 import { supabase, notifyDbMutated } from "./supabase";
 import { adminSupabase } from "./adminSupabase";
 import { calcDeductions, calcOperatingExpenses, calcProfit, OPERATING_EXPENSE_KEYS, splitCustomExpenses } from "../utils/helpers";
+import { activityLogService } from "./activityLogs";
 
 const getDb = () => adminSupabase || supabase;
 
@@ -191,6 +192,14 @@ export const tripService = {
     if (error) throw error;
     
     await syncLedgers(inserted.id, tripData, isApproved);
+    activityLogService.log({
+      action: "trip_created",
+      entityType: "trip",
+      entityId: inserted.id,
+      vehiclePlate: tripData.lorry,
+      summary: `Recorded trip ${tripData.tripNumber || inserted.id} on ${tripData.lorry} (${tripData.date}) — ${tripData.location || "No location"} (${isApproved ? "Approved" : "Pending Approval"})`,
+      afterData: toDB(tripData),
+    });
     return { id: inserted.id };
   },
 
@@ -207,6 +216,7 @@ export const tripService = {
     }, earningsRate);
 
     const db = getDb();
+    const { data: existingRow } = await db.from('trips').select('*').eq('id', id).maybeSingle();
 
     if (isPending) {
       // Driver or admin updating an unapproved pending or rejected trip:
@@ -234,6 +244,15 @@ export const tripService = {
       if (shouldApprove) {
         await syncLedgers(id, finalTripData, true);
       }
+      activityLogService.log({
+        action: "trip_updated",
+        entityType: "trip",
+        entityId: id,
+        vehiclePlate: finalTripData.lorry,
+        summary: `Updated pending trip ${finalTripData.tripNumber || id} on ${finalTripData.lorry} (${finalTripData.date})`,
+        beforeData: existingRow || null,
+        afterData: payload,
+      });
       notifyDbMutated('trips', 'PATCH');
     } else if (isAdmin) {
       // Admin editing an already approved trip
@@ -252,15 +271,34 @@ export const tripService = {
       const { error } = await db.from('trips').update(payload).eq('id', id);
       if (error) throw error;
       await syncLedgers(id, finalTripData, true);
+      activityLogService.log({
+        action: "trip_updated",
+        entityType: "trip",
+        entityId: id,
+        vehiclePlate: finalTripData.lorry,
+        summary: `Edited trip ${finalTripData.tripNumber || id} on ${finalTripData.lorry} (${finalTripData.date})`,
+        beforeData: existingRow || null,
+        afterData: payload,
+      });
       notifyDbMutated('trips', 'PATCH');
     } else {
       // Non-admin proposing an edit to an already approved trip
+      const proposedPayload = toDB(tripData);
       const payload = {
-        pending_edits: toDB(tripData),
+        pending_edits: proposedPayload,
         approval_status: "pending_edit"
       };
       const { error } = await db.from('trips').update(payload).eq('id', id);
       if (error) throw error;
+      activityLogService.log({
+        action: "trip_edit_proposed",
+        entityType: "trip",
+        entityId: id,
+        vehiclePlate: tripData.lorry || existingRow?.lorry,
+        summary: `Proposed edit for trip ${tripData.tripNumber || existingRow?.trip_number || id} on ${tripData.lorry || existingRow?.lorry} (${tripData.date || existingRow?.date})`,
+        beforeData: existingRow || null,
+        afterData: proposedPayload,
+      });
       notifyDbMutated('trips', 'PATCH');
     }
   },
@@ -290,6 +328,15 @@ export const tripService = {
       const { error } = await db.from('trips').update(toDB(tripData)).eq('id', id);
       if (error) throw error;
       await syncLedgers(id, tripData, true);
+      activityLogService.log({
+        action: "trip_approved",
+        entityType: "trip",
+        entityId: id,
+        vehiclePlate: tripData.lorry,
+        summary: `Approved proposed edit for trip ${tripData.tripNumber || id} on ${tripData.lorry}`,
+        beforeData: toDB(trip),
+        afterData: toDB(tripData),
+      });
       notifyDbMutated('trips', 'PATCH');
     } else {
       const cleanedExpenses = { ...(trip.expenses || {}) };
@@ -304,6 +351,14 @@ export const tripService = {
       const { error } = await db.from('trips').update(toDB(tripData)).eq('id', id);
       if (error) throw error;
       await syncLedgers(id, { ...trip, ...tripData }, true);
+      activityLogService.log({
+        action: "trip_approved",
+        entityType: "trip",
+        entityId: id,
+        vehiclePlate: trip.lorry,
+        summary: `Approved trip ${trip.tripNumber || id} on ${trip.lorry} (${trip.date})`,
+        afterData: toDB({ ...trip, ...tripData }),
+      });
       notifyDbMutated('trips', 'PATCH');
     }
   },
@@ -316,6 +371,13 @@ export const tripService = {
         pending_edits: null,
       }).eq('id', id);
       if (error) throw error;
+      activityLogService.log({
+        action: "trip_rejected",
+        entityType: "trip",
+        entityId: id,
+        vehiclePlate: trip.lorry,
+        summary: `Rejected proposed edit for trip ${trip.tripNumber || id} on ${trip.lorry}`,
+      });
       notifyDbMutated('trips', 'PATCH');
     } else {
       const exp = { ...(trip.expenses || {}), _rejectionReason: reason || "Rejected by administrator." };
@@ -325,12 +387,20 @@ export const tripService = {
       }).eq('id', id);
       if (error) throw error;
       await syncLedgers(id, trip, false);
+      activityLogService.log({
+        action: "trip_rejected",
+        entityType: "trip",
+        entityId: id,
+        vehiclePlate: trip.lorry,
+        summary: `Rejected trip ${trip.tripNumber || id} on ${trip.lorry} — ${reason || "Rejected by administrator."}`,
+      });
       notifyDbMutated('trips', 'PATCH');
     }
   },
 
   delete: async (id) => {
     const db = getDb();
+    const { data: existingRow } = await db.from('trips').select('*').eq('id', id).maybeSingle();
     const { data: deletedRows, error } = await db.from('trips').delete().eq('id', id).select();
     if (error) throw error;
     if (deletedRows && deletedRows.length === 0 && adminSupabase && db !== adminSupabase) {
@@ -338,6 +408,14 @@ export const tripService = {
       if (adminErr) throw adminErr;
     }
     await syncLedgers(id, {}, false);
+    activityLogService.log({
+      action: "trip_deleted",
+      entityType: "trip",
+      entityId: id,
+      vehiclePlate: existingRow?.lorry || null,
+      summary: `Deleted trip ${existingRow?.trip_number || id}${existingRow?.lorry ? ` on ${existingRow.lorry}` : ""}`,
+      beforeData: existingRow || null,
+    });
     notifyDbMutated('trips', 'DELETE');
   },
 

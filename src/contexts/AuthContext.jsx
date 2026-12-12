@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import { supabase } from "../services/supabase";
+import { clearCachedActor } from "../services/activityLogs";
 
 const AuthContext = createContext(null);
 // eslint-disable-next-line react-refresh/only-export-components
@@ -27,6 +28,7 @@ export function AuthProvider({ children }) {
 
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      clearCachedActor();
       const currentUser = session?.user ?? null;
       setUser(currentUser);
       if (currentUser) {
@@ -94,9 +96,10 @@ export function AuthProvider({ children }) {
   const canAddTrips = isAdmin || isDriver || isConductor;
   const userId      = user?.id || null;
   const personnelId = profile?.personnel_id || null; // Supabase uses snake_case typically
+  const assignedVehicleIds = Array.isArray(profile?.assigned_vehicles) ? profile.assigned_vehicles : [];
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, login, logout, isAdmin, isOwner, isPrivileged, isDriver, isConductor, canAddTrips, userId, personnelId }}>
+    <AuthContext.Provider value={{ user, profile, loading, login, logout, isAdmin, isOwner, isPrivileged, isDriver, isConductor, canAddTrips, userId, personnelId, assignedVehicleIds }}>
       {children}
     </AuthContext.Provider>
   );

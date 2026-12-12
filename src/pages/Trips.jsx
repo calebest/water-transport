@@ -56,15 +56,9 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
       // Admin: approved trips + pending_edit trips (shown inline with indicator)
       return trips.filter(t => !t.approvalStatus || t.approvalStatus === "approved" || t.approvalStatus === "pending_edit");
     }
-    if (isOwner) {
-      return trips;
-    }
-    // Driver/Conductor/Viewer: approved trips + their own pending/rejected submissions
-    return trips.filter(t =>
-      (!t.approvalStatus || t.approvalStatus === "approved" || t.approvalStatus === "pending_edit") ||
-      (t.submittedBy === userId && (t.approvalStatus === "pending" || t.approvalStatus === "rejected"))
-    );
-  }, [trips, isAdmin, isOwner, userId]);
+    // Owner, Driver, Conductor (and other vehicle-assigned roles) see all trips for their assigned vehicles
+    return trips;
+  }, [trips, isAdmin]);
 
   const groupedTrips = useMemo(() => {
     const filtered = visibleTrips.filter(t => {
@@ -686,7 +680,7 @@ export function TripGroup({ group, isAdmin, onEdit, onDel, onStatusChange, marki
   // Who can edit/delete each trip row
   const canEditTrip = (t) =>
     isAdmin ||
-    (canAddTrips && t.submittedBy === userId && (t.approvalStatus === "approved" || t.approvalStatus === "pending" || t.approvalStatus === "rejected"));
+    (canAddTrips && (!t.approvalStatus || t.approvalStatus === "approved" || t.approvalStatus === "pending" || t.approvalStatus === "rejected"));
   const canDelTrip = (t) =>
     isAdmin || (canAddTrips && t.submittedBy === userId && (t.approvalStatus === "pending" || t.approvalStatus === "rejected"));
 

@@ -40,6 +40,7 @@ import WebsiteCMS from "./pages/WebsiteCMS";
 import MarketingStudioPage from "./pages/MarketingStudio";
 import AIAssistantPage from "./pages/AIAssistant";
 import DailyMileagePage from "./pages/DailyMileage";
+import ActivityLogsPage from "./pages/ActivityLogs";
 
 import "./App.css";
 
@@ -49,14 +50,14 @@ const NAV_ITEMS = [
   { id: "trips", label: "Trips", icon: "🚛", roleAccess: ["admin", "owner", "broker", "driver", "conductor"], group: "Operations" },
   { id: "daily-mileage", label: "Daily Mileage", icon: "🛣️", roleAccess: ["admin", "owner", "driver", "conductor"], group: "Operations" },
   { id: "locations", label: "Locations", icon: "📍", roleAccess: ["admin", "owner"], group: "Operations" },
-  { id: "vehicles", label: "Vehicles", icon: "🚚", roleAccess: ["admin", "owner", "broker"], group: "Operations" },
-  { id: "maintenance", label: "Maintenance", icon: "🔧", adminOnly: true, group: "Operations" },
-  
+  { id: "vehicles", label: "Vehicles", icon: "🚚", roleAccess: ["admin", "owner", "broker", "driver", "conductor"], group: "Operations" },
+  { id: "maintenance", label: "Maintenance", icon: "🔧", roleAccess: ["admin", "owner", "driver", "conductor"], group: "Operations" },
+
   { id: "financial-reconciliation", label: "Reconciliation", icon: "⚖️", roleAccess: ["admin", "owner"], group: "Finance" },
   { id: "payment-records", label: "Payment Records", icon: "💰", roleAccess: ["admin", "owner"], group: "Finance" },
   { id: "broker-account", label: "Broker Ledger", icon: "🏢", roleAccess: ["admin", "owner", "broker"], group: "Finance" },
   { id: "broker-reconcile", label: "Close Period", icon: "✔️", roleAccess: ["admin", "owner"], group: "Finance" },
-  { id: "reports", label: "Reports", icon: "📄", roleAccess: ["admin", "owner"], group: "Finance" },
+  { id: "reports", label: "Reports", icon: "📄", roleAccess: ["admin", "owner", "driver", "conductor"], group: "Finance" },
 
   { id: "personnel-account", label: "My Account", icon: "💳", roleAccess: ["admin", "owner", "driver", "conductor"], group: "Team & Contacts" },
   { id: "personnel", label: "Personnel", icon: "👤", adminOnly: true, group: "Team & Contacts" },
@@ -65,6 +66,7 @@ const NAV_ITEMS = [
 
   { id: "marketing-studio", label: "Cards & Posters", icon: "📇", roleAccess: ["admin", "owner"], group: "System" },
   { id: "website-cms", label: "Website CMS", icon: "🌐", adminOnly: true, group: "System" },
+  { id: "activity-logs", label: "Change Logs", icon: "📜", adminOnly: true, group: "System" },
   { id: "settings", label: "Settings", icon: "⚙️", adminOnly: true, group: "System" },
   { id: "backup", label: "Backup", icon: "💾", adminOnly: true, group: "System" },
 ];
@@ -84,6 +86,8 @@ const ROUTE_BY_PATH = NAV_ITEMS.reduce((routes, item) => {
   "/branding": "marketing-studio",
   "/cards": "marketing-studio",
   "/posters": "marketing-studio",
+  "/activity-logs": "activity-logs",
+  "/logs": "activity-logs",
 });
 
 const getPageFromPath = () => {
@@ -93,7 +97,7 @@ const getPageFromPath = () => {
 
 const getPathForPage = (page) => (page === "dashboard" ? "/" : `/${page}`);
 
-function Layout({ trips, locations, vehicles, personnel, maintenance, settings, complaints, brokers = [], paymentRecords = [], financialDeductions = [], dailyMileage = [], refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage }) {
+function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maintenance, settings, complaints, brokers = [], paymentRecords = [], financialDeductions = [], dailyMileage = [], refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage }) {
   const { user, profile, logout, isAdmin, isOwner, isPrivileged, personnelId, canAddTrips, userId } = useAuth();
   const [page, setPage] = useState(getPageFromPath);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -119,6 +123,12 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
     setGlobalVehicle(v);
     localStorage.setItem("wt_global_vehicle", v);
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin && globalVehicle !== "all" && !vehicles.some(v => v.plate === globalVehicle)) {
+      handleSetGlobalVehicle("all");
+    }
+  }, [isAdmin, globalVehicle, vehicles, handleSetGlobalVehicle]);
 
   const navigateToPage = useCallback((nextPage, { replace = false } = {}) => {
     const path = getPathForPage(nextPage);
@@ -205,7 +215,7 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
       acc[g].push(item);
       return acc;
     }, {});
-    
+
     // Sort keys based on `order`
     return Object.keys(groups)
       .sort((a, b) => {
@@ -259,11 +269,11 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
   const canEditTrip = useCallback((trip) => {
     if (!trip) return false;
     if (isAdmin || isOwner) return true;
-    if (canAddTrips && trip.submittedBy === userId) {
+    if (canAddTrips) {
       return !trip.approvalStatus || trip.approvalStatus === "approved" || trip.approvalStatus === "pending" || trip.approvalStatus === "rejected";
     }
     return false;
-  }, [isAdmin, isOwner, canAddTrips, userId]);
+  }, [isAdmin, isOwner, canAddTrips]);
 
   const handleSaveTripEdit = useCallback(async (form) => {
     if (!tripEditTrip) return;
@@ -283,22 +293,22 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
 
   const pages = {
     dashboard: (
-        <DashboardPage
-          trips={trips}
-          vehicles={vehicles}
-          settings={settings}
-          onOpenTripReview={openTripReview}
-          onMarkTripPaid={handleMarkTripPaid}
-          onGoToTrips={() => navigateToPage("trips")}
-          onGoToPayments={() => navigateToPage("payment-records")}
-          onGoToReconciliation={() => navigateToPage("financial-reconciliation")}
-          onGoToMarketing={() => navigateToPage("marketing-studio")}
-          onGoToSettings={() => navigateToPage("settings")}
-          onGoToAIAssistant={isAIEnabled ? () => navigateToPage("ai-assistant") : null}
-          globalVehicle={globalVehicle}
-          setGlobalVehicle={handleSetGlobalVehicle}
-        />
-      ),
+      <DashboardPage
+        trips={trips}
+        vehicles={vehicles}
+        settings={settings}
+        onOpenTripReview={openTripReview}
+        onMarkTripPaid={isAdmin ? handleMarkTripPaid : null}
+        onGoToTrips={() => navigateToPage("trips")}
+        onGoToPayments={isPrivileged ? () => navigateToPage("payment-records") : null}
+        onGoToReconciliation={isPrivileged ? () => navigateToPage("financial-reconciliation") : null}
+        onGoToMarketing={isPrivileged ? () => navigateToPage("marketing-studio") : null}
+        onGoToSettings={isAdmin ? () => navigateToPage("settings") : null}
+        onGoToAIAssistant={isPrivileged && isAIEnabled ? () => navigateToPage("ai-assistant") : null}
+        globalVehicle={globalVehicle}
+        setGlobalVehicle={handleSetGlobalVehicle}
+      />
+    ),
     "ai-assistant": isAIEnabled ? (
       <AIAssistantPage
         trips={trips}
@@ -373,8 +383,9 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
     backup: <BackupPage trips={trips} locations={locations} vehicles={vehicles} personnel={personnel} maintenance={maintenance} complaints={complaints} settings={settings} paymentRecords={paymentRecords} financialDeductions={financialDeductions} />,
     settings: <SettingsPage settings={settings} onNavigateToMarketing={() => navigateToPage("marketing-studio")} onNavigateToDashboard={() => navigateToPage("dashboard")} onNavigateToAI={() => navigateToPage("ai-assistant")} />,
     "marketing-studio": <MarketingStudioPage onNavigateToWebsite={() => setViewingWebsite(true)} />,
-    users: <UsersPage personnel={personnel} brokers={brokers} />,
+    users: <UsersPage personnel={personnel} brokers={brokers} vehicles={allVehicles} />,
     brokers: <BrokersPage brokers={brokers} />,
+    "activity-logs": <ActivityLogsPage vehicles={allVehicles} globalVehicle={globalVehicle} setGlobalVehicle={handleSetGlobalVehicle} />,
     "website-cms": <WebsiteCMS onPreviewWebsite={() => setViewingWebsite(true)} />
   };
 
@@ -391,7 +402,7 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
     <div className={`min-h-screen w-full min-w-0 overflow-x-clip flex transition-colors duration-300 ${shell.appBg}`}>
       {/* Mobile Drawer Backdrop */}
       {mobileMenuOpen && (
-        <div 
+        <div
           className="fixed inset-0 bg-slate-900/50 z-30 lg:hidden transition-opacity"
           onClick={() => setMobileMenuOpen(false)}
         />
@@ -445,11 +456,10 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
               navigateToPage("dashboard");
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
-              activePage === "dashboard"
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${activePage === "dashboard"
                 ? shell.navActive
                 : `text-slate-600 ${shell.navInactiveHover}`
-            }`}
+              }`}
           >
             <span className={activePage === "dashboard" ? shell.navActiveIcon : "text-slate-400 text-lg"}>📊</span>
             <span className="flex-1 text-left tracking-wide">Dashboard</span>
@@ -511,18 +521,16 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
                               navigateToPage(item.id);
                               setMobileMenuOpen(false);
                             }}
-                            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                              isActive
+                            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${isActive
                                 ? shell.navActive
                                 : `text-slate-600 ${shell.navInactiveHover}`
-                            }`}
+                              }`}
                           >
                             <span className={isActive ? shell.navActiveIcon : "text-slate-400 text-base shrink-0"}>{item.icon}</span>
                             <span className="flex-1 text-left truncate">{item.label}</span>
                             {item.id === "trips" && pendingCount > 0 && (
-                              <span className={`inline-flex items-center justify-center h-4.5 min-w-4.5 px-1 rounded-full text-[10px] font-black shadow-xs ${
-                                isActive ? "bg-white text-rose-600" : "bg-rose-500 text-white"
-                              }`}>
+                              <span className={`inline-flex items-center justify-center h-4.5 min-w-4.5 px-1 rounded-full text-[10px] font-black shadow-xs ${isActive ? "bg-white text-rose-600" : "bg-rose-500 text-white"
+                                }`}>
                                 {pendingCount}
                               </span>
                             )}
@@ -615,18 +623,16 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
                       <button
                         key={n.id}
                         onClick={() => navigateToPage(n.id)}
-                        className={`relative flex items-center gap-2 whitespace-nowrap px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 ease-out cursor-pointer ${
-                          isActive 
-                            ? shell.subnavActive 
+                        className={`relative flex items-center gap-2 whitespace-nowrap px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 ease-out cursor-pointer ${isActive
+                            ? shell.subnavActive
                             : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
-                        }`}
+                          }`}
                       >
                         <span className={`transition-transform duration-200 ${isActive ? 'scale-105 opacity-100' : 'opacity-70 grayscale'}`}>{n.icon}</span>
                         <span>{n.label}</span>
                         {n.id === "trips" && pendingCount > 0 && (
-                          <span className={`ml-1 inline-flex items-center justify-center h-4.5 min-w-4.5 px-1.5 rounded-full text-[10px] font-black shadow-sm transition-all ${
-                            isActive ? shell.subnavBadge : "bg-rose-500 text-white shadow-rose-500/30"
-                          }`}>
+                          <span className={`ml-1 inline-flex items-center justify-center h-4.5 min-w-4.5 px-1.5 rounded-full text-[10px] font-black shadow-sm transition-all ${isActive ? shell.subnavBadge : "bg-rose-500 text-white shadow-rose-500/30"
+                            }`}>
                             {pendingCount}
                           </span>
                         )}
@@ -670,10 +676,10 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
             isAdmin
               ? "Edit Trip"
               : tripEditTrip?.approvalStatus === "rejected"
-              ? "Resubmit Trip (Rejected — Edit & Resubmit)"
-              : tripEditTrip?.approvalStatus === "pending"
-              ? "Edit Pending Trip"
-              : "Propose Trip Edit"
+                ? "Resubmit Trip (Rejected — Edit & Resubmit)"
+                : tripEditTrip?.approvalStatus === "pending"
+                  ? "Edit Pending Trip"
+                  : "Propose Trip Edit"
           }
           wide
         >
@@ -729,7 +735,7 @@ function Layout({ trips, locations, vehicles, personnel, maintenance, settings, 
 }
 
 function AppInner() {
-  const { user, loading, isPrivileged, personnelId } = useAuth();
+  const { user, loading, isAdmin, isPrivileged, isDriver, isConductor, personnelId, assignedVehicleIds } = useAuth();
   const [rawTrips, setRawTrips] = useState([]);
   const [locations, setLocations] = useState([]);
   const [rawVehicles, setRawVehicles] = useState([]);
@@ -790,7 +796,7 @@ function AppInner() {
     const unsubPayments = paymentRecordsService.subscribe(setPaymentRecords);
     const unsubDeductions = financialDeductionsService.subscribe(setFinancialDeductions);
     const unsubMileage = dailyMileageService.subscribe(setDailyMileage);
-    
+
     return () => {
       unsubTrips();
       unsubLocs();
@@ -806,25 +812,44 @@ function AppInner() {
     };
   }, [user, refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage]);
 
-  // Data Isolation for non-admins
-  const trips = useMemo(() => {
-    if (!user) return [];
-    if (isPrivileged) return rawTrips;
-    const currentUserId = user?.id || user?.uid;
-    return rawTrips.filter(t => 
-      t.driverId === personnelId || 
-      t.conductorId === personnelId || 
-      (currentUserId && t.submittedBy === currentUserId)
-    );
-  }, [rawTrips, isPrivileged, personnelId, user?.id, user?.uid]);
-
+  // Data Isolation for non-admins (restricted to vehicles assigned by main admin)
   const vehicles = useMemo(() => {
     if (!user) return [];
-    if (isPrivileged) return rawVehicles;
-    // Driver can see all vehicles in dropdown for TripForm, so we shouldn't filter vehicles too aggressively, 
-    // but the VehiclesPage is adminOnly anyway. We will pass all rawVehicles to allow them to select lorries.
-    return rawVehicles; 
-  }, [rawVehicles, isPrivileged]);
+    if (isAdmin) return rawVehicles;
+    const allowedIds = new Set(assignedVehicleIds);
+    return rawVehicles.filter(v => allowedIds.has(v.id));
+  }, [rawVehicles, isAdmin, assignedVehicleIds]);
+
+  const assignedPlates = useMemo(() => new Set(vehicles.map(v => v.plate)), [vehicles]);
+
+  const trips = useMemo(() => {
+    if (!user) return [];
+    if (isAdmin) return rawTrips;
+    const vehicleScoped = rawTrips.filter(t => assignedPlates.has(t.lorry));
+    if (isPrivileged || isDriver || isConductor) return vehicleScoped;
+    const currentUserId = user?.id || user?.uid;
+    return vehicleScoped.filter(t =>
+      t.driverId === personnelId ||
+      t.conductorId === personnelId ||
+      (currentUserId && t.submittedBy === currentUserId)
+    );
+  }, [rawTrips, isAdmin, isPrivileged, isDriver, isConductor, assignedPlates, personnelId, user?.id, user?.uid]);
+
+  const scopedMaintenance = useMemo(() => {
+    if (!user) return [];
+    if (isAdmin) return maintenance;
+    return maintenance.filter(m => assignedPlates.has(m.lorry));
+  }, [maintenance, isAdmin, assignedPlates]);
+
+  const scopedDailyMileage = useMemo(() => {
+    if (!user) return [];
+    if (isAdmin) return dailyMileage;
+    const allowedIds = new Set(assignedVehicleIds);
+    return dailyMileage.filter(m =>
+      assignedPlates.has(m.vehicle_plate) ||
+      (m.vehicle_id && allowedIds.has(m.vehicle_id))
+    );
+  }, [dailyMileage, isAdmin, assignedPlates, assignedVehicleIds]);
 
   const [viewMode, setViewMode] = useState(() => {
     const p = window.location.pathname.toLowerCase().replace(/\/+$/, "");
@@ -848,7 +873,7 @@ function AppInner() {
     return <PublicWebsite onOpenLogin={() => setViewMode("login")} user={null} />;
   }
 
-  return <Layout trips={trips} locations={locations} vehicles={vehicles} personnel={personnel} maintenance={maintenance} settings={settings} complaints={complaints} brokers={brokers} paymentRecords={paymentRecords} financialDeductions={financialDeductions} dailyMileage={dailyMileage} refreshTrips={refreshTrips} refreshPaymentRecords={refreshPaymentRecords} refreshFinancialDeductions={refreshFinancialDeductions} refreshDailyMileage={refreshDailyMileage} />;
+  return <Layout trips={trips} locations={locations} vehicles={vehicles} allVehicles={rawVehicles} personnel={personnel} maintenance={scopedMaintenance} settings={settings} complaints={complaints} brokers={brokers} paymentRecords={paymentRecords} financialDeductions={financialDeductions} dailyMileage={scopedDailyMileage} refreshTrips={refreshTrips} refreshPaymentRecords={refreshPaymentRecords} refreshFinancialDeductions={refreshFinancialDeductions} refreshDailyMileage={refreshDailyMileage} />;
 }
 
 export default function App() {

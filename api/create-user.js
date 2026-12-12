@@ -21,7 +21,7 @@ export default async function handler(req, res) {
       .json({ error: "Server is not configured. Contact the administrator." });
   }
 
-  const { email, password, name, phone, role } = req.body ?? {};
+  const { email, password, name, phone, role, assigned_vehicles } = req.body ?? {};
 
   if (!email || !password || !role) {
     return res.status(400).json({ error: "email, password and role are required." });
@@ -47,12 +47,17 @@ export default async function handler(req, res) {
 
   // 2. Upsert profile row
   if (userId) {
-    const { error: profileError } = await admin.from("profiles").upsert({
+    const profilePayload = {
       id: userId,
       name,
       phone: phone || "",
       role,
-    });
+    };
+    if (Array.isArray(assigned_vehicles)) {
+      profilePayload.assigned_vehicles = assigned_vehicles;
+    }
+
+    const { error: profileError } = await admin.from("profiles").upsert(profilePayload);
 
     if (profileError) {
       // Auth user was created but profile failed — return partial error

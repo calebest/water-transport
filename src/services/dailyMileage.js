@@ -1,4 +1,5 @@
 import { supabase, notifyDbMutated } from "./supabase.js";
+import { activityLogService } from "./activityLogs.js";
 
 const STORAGE_KEY = "mk_daily_mileage_cache";
 const SYNC_STATUS_EVENT = "mileage_sync_status";
@@ -389,6 +390,14 @@ export const dailyMileageService = {
       console.warn("[DailyMileage] Supabase insert exception (cached locally):", e.message);
     }
 
+    activityLogService.log({
+      action: "mileage_created",
+      entityType: "daily_mileage",
+      entityId: recordPayload.id,
+      vehiclePlate: safePlate,
+      summary: `Logged daily mileage for ${safePlate} (${dateStr}): ${recordPayload.kilometers_covered} km`,
+      afterData: recordPayload,
+    });
     notifyDbMutated("daily_mileage", "POST");
     return recordPayload;
   },
@@ -413,6 +422,7 @@ export const dailyMileageService = {
 
     // Update local cache
     const current = getLocalRecords();
+    const previousRecord = current.find((r) => r.id === id) || null;
     const updatedList = current.map((r) => (r.id === id ? { ...r, ...updatePayload } : r));
     saveLocalRecords(updatedList);
 
@@ -437,6 +447,15 @@ export const dailyMileageService = {
       console.warn("[DailyMileage] Supabase update exception:", e.message);
     }
 
+    activityLogService.log({
+      action: "mileage_updated",
+      entityType: "daily_mileage",
+      entityId: id,
+      vehiclePlate: safePlate,
+      summary: `Updated daily mileage for ${safePlate} (${updatePayload.mileage_date}): ${updatePayload.kilometers_covered} km`,
+      beforeData: previousRecord,
+      afterData: updatePayload,
+    });
     notifyDbMutated("daily_mileage", "PATCH");
     return { id, ...updatePayload };
   },

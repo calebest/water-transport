@@ -173,7 +173,7 @@ export default function VehiclesPage({ vehicles, trips, locations, personnel, br
         })}
         {vehicles.length === 0 && (
           <div className="col-span-full rounded-2xl border-2 border-dashed border-slate-200 py-12 text-center text-slate-400">
-            <p className="mb-4">No vehicles registered</p>
+            <p className="mb-4">{isAdmin ? "No vehicles registered" : "No vehicles assigned to your account"}</p>
             {isAdmin && (
               <button onClick={async () => {
                 await vehicleService.add({ plate: "KBZ", name: "Lorry KBZ", status: "Active", notes: "Legacy migrated vehicle" });

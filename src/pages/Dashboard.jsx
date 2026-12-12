@@ -96,7 +96,8 @@ export default function DashboardPage({
   onGoToSettings,
   onGoToAIAssistant
 }) {
-  const { profile, isAdmin, isOwner } = useAuth();
+  const { profile, isAdmin, isOwner, isDriver, isConductor, personnelId } = useAuth();
+  const showFullDashboard = isAdmin || isOwner || isDriver || isConductor;
   const [pendingOpen, setPendingOpen] = useState(() => localStorage.getItem("wt_dash_pendingOpen") !== "false");
   const [brokerLedger, setBrokerLedger] = useState([]);
   const [personnelLedger, setPersonnelLedger] = useState([]);
@@ -120,14 +121,14 @@ export default function DashboardPage({
     if (isAdmin || isOwner) {
       unsub1 = financeService.subscribeBrokerLedger(setBrokerLedger);
       unsub2 = financeService.subscribeAllPersonnelLedger(setPersonnelLedger);
-    } else if (profile?.personnelId) {
-      unsub2 = financeService.subscribePersonnelLedger(profile.personnelId, setPersonnelLedger);
+    } else if (personnelId || profile?.personnelId) {
+      unsub2 = financeService.subscribePersonnelLedger(personnelId || profile.personnelId, setPersonnelLedger);
     }
     return () => {
       if (unsub1) unsub1();
       if (unsub2) unsub2();
     };
-  }, [isAdmin, isOwner, profile?.personnelId]);
+  }, [isAdmin, isOwner, personnelId, profile?.personnelId]);
 
   const todayStr = today();
   const [weekStart, weekEnd] = getWeekRange();
@@ -287,7 +288,7 @@ export default function DashboardPage({
         <div className="absolute -left-16 -bottom-16 w-64 h-64 bg-cyan-400/10 rounded-full blur-3xl pointer-events-none"></div>
       </div>
 
-      {(isAdmin || isOwner) ? (
+      {showFullDashboard ? (
         <>
           {/* ── HERO FINANCIAL COMMAND & ACTION DOCK ── */}
           {/* items-start prevents vertical stretching: the cards remain compact and disciplined */}
