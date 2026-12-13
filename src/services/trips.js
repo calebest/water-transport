@@ -133,9 +133,13 @@ const toDB = (obj) => {
   // Remove any fields not in the trips table schema
   const stripKeys = [
     "totalExpenses", "profit", "operatingExpenses", "operatingProfit",
-    "totalDeductions", "netPayable", "pendingEdits", "pending_edits", "rejectionReason"
+    "totalDeductions", "netPayable", "pendingEdits", "pending_edits", "rejectionReason",
+    "_isDuplicated"
   ];
   stripKeys.forEach(k => delete result[k]);
+  Object.keys(result).forEach(k => {
+    if (k.startsWith("_")) delete result[k];
+  });
 
   return result;
 };
