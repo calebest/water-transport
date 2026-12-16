@@ -108,33 +108,33 @@ export default function PersonnelPage({ personnel, trips }) {
         </div>
 
         {/* Hero Header */}
-        <div className="relative overflow-hidden rounded-3xl bg-slate-900 shadow-xl border border-slate-800 p-6 lg:p-8">
-          <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-emerald-500/20 blur-3xl pointer-events-none"></div>
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-slate-50 to-emerald-50/70 shadow-sm border border-slate-200 p-6 lg:p-8">
+          <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none"></div>
           <div className="absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl pointer-events-none"></div>
           
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="flex items-center gap-5">
-              <div className={`h-20 w-20 rounded-2xl bg-gradient-to-br ${activeSelected.role === "Driver" ? "from-blue-400 to-blue-600" : activeSelected.role === "Conductor" ? "from-amber-400 to-amber-600" : "from-emerald-400 to-emerald-600"} flex items-center justify-center text-3xl font-black text-white shadow-lg border-2 border-white/20 flex-shrink-0`}>
+              <div className={`h-20 w-20 rounded-2xl bg-gradient-to-br ${activeSelected.role === "Driver" ? "from-blue-400 to-blue-600" : activeSelected.role === "Conductor" ? "from-amber-400 to-amber-600" : "from-emerald-400 to-emerald-600"} flex items-center justify-center text-3xl font-black text-white shadow-lg border-2 border-white flex-shrink-0`}>
                 {activeSelected.name.charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <h2 className="text-3xl font-black text-white tracking-tight truncate">{activeSelected.name}</h2>
+                <h2 className="text-3xl font-black text-slate-900 tracking-tight truncate">{activeSelected.name}</h2>
                 <div className="flex flex-wrap items-center gap-2 mt-2">
-                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${activeSelected.role === "Driver" ? "bg-blue-500/20 text-blue-300 border border-blue-500/30" : activeSelected.role === "Conductor" ? "bg-amber-500/20 text-amber-300 border border-amber-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"}`}>{activeSelected.role}</span>
-                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${activeSelected.status === "Active" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-slate-500/30 text-slate-300 border border-slate-500/30"}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${activeSelected.status === "Active" ? "bg-emerald-400" : "bg-slate-400"}`}></span>
+                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${activeSelected.role === "Driver" ? "bg-blue-50 text-blue-700 border border-blue-200" : activeSelected.role === "Conductor" ? "bg-amber-50 text-amber-700 border border-amber-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}>{activeSelected.role}</span>
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${activeSelected.status === "Active" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-100 text-slate-600 border border-slate-200"}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${activeSelected.status === "Active" ? "bg-emerald-500" : "bg-slate-400"}`}></span>
                     {activeSelected.status}
                   </span>
                 </div>
-                <p className="text-xs text-slate-400 mt-2">
-                  Joined: <span className="text-slate-200 font-semibold">{joinedDisplay}</span>
+                <p className="text-xs text-slate-500 mt-2">
+                  Joined: <span className="text-slate-800 font-semibold">{joinedDisplay}</span>
                 </p>
               </div>
             </div>
             <div className="text-left md:text-right">
               <p className="text-slate-400 text-xs uppercase tracking-wider font-bold">Total Trips Completed</p>
-              <p className="text-2xl font-black text-white">{personTrips.length}</p>
-              <p className="text-xs text-emerald-400 font-semibold mt-0.5">
+              <p className="text-2xl font-black text-slate-900">{personTrips.length}</p>
+              <p className="text-xs text-emerald-600 font-semibold mt-0.5">
                 {fmt(totalRevenueGenerated)} revenue generated
               </p>
             </div>

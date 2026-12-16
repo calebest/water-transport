@@ -232,3 +232,161 @@
 @theme {
   --font-sans: "DM Sans", sans-serif;
 }
+
+/* ── System-Wide Dark Mode Support (Executive Obsidian & Aurora) ───────── */
+html[data-theme="executive-dark"] {
+  color-scheme: dark;
+}
+
+html[data-theme="executive-dark"] body {
+  background-color: #020617;
+  color: #e2e8f0;
+}
+
+/* Surfaces: main content, modals (.fixed), and sticky headers */
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-white"], [class*=" bg-white"]) {
+  background-color: #0f172a !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-slate-50"], [class*=" bg-slate-50"]) {
+  background-color: #1e293b !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-slate-100"], [class*=" bg-slate-100"], [class^="bg-slate-200"], [class*=" bg-slate-200"]) {
+  background-color: #1e293b !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class*="hover:bg-slate-50"]:hover, [class*="hover:bg-slate-100"]:hover, [class*="hover:bg-white"]:hover) {
+  background-color: #334155 !important;
+}
+
+/* Light-colored gradients on cards/banners */
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class*="from-white"], [class*="from-slate-50"], [class*="from-emerald-50"], [class*="from-sky-50"], [class*="from-amber-50"], [class*="from-blue-50"]) {
+  background-image: none !important;
+  background-color: #0f172a !important;
+}
+
+/* Pastel status cards & badges (all opacity variants) -> translucent dark tints */
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-emerald-50"], [class*=" bg-emerald-50"], [class^="bg-emerald-100"], [class*=" bg-emerald-100"]) {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-sky-50"], [class*=" bg-sky-50"], [class^="bg-sky-100"], [class*=" bg-sky-100"]) {
+  background-color: rgba(14, 165, 233, 0.14) !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-blue-50"], [class*=" bg-blue-50"], [class^="bg-blue-100"], [class*=" bg-blue-100"]) {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-amber-50"], [class*=" bg-amber-50"], [class^="bg-amber-100"], [class*=" bg-amber-100"]) {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-rose-50"], [class*=" bg-rose-50"], [class^="bg-rose-100"], [class*=" bg-rose-100"]) {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="bg-indigo-50"], [class*=" bg-indigo-50"], [class^="bg-indigo-100"], [class*=" bg-indigo-100"], [class^="bg-purple-50"], [class*=" bg-purple-50"], [class^="bg-purple-100"], [class*=" bg-purple-100"]) {
+  background-color: rgba(139, 92, 246, 0.15) !important;
+}
+
+/* Borders, rings & dividers */
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="border-slate-"], [class*=" border-slate-"], .divide-slate-100 > :not(:last-child), .divide-slate-200 > :not(:last-child)) {
+  border-color: #334155 !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.ring-slate-100, .ring-slate-200, .ring-slate-200\/50) {
+  --tw-ring-color: #334155 !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="border-emerald-1"], [class*=" border-emerald-1"], [class^="border-emerald-2"], [class*=" border-emerald-2"], [class^="border-emerald-3"], [class*=" border-emerald-3"]) {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="border-sky-1"], [class*=" border-sky-1"], [class^="border-sky-2"], [class*=" border-sky-2"], [class^="border-blue-1"], [class*=" border-blue-1"], [class^="border-blue-2"], [class*=" border-blue-2"]) {
+  border-color: rgba(56, 189, 248, 0.32) !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="border-amber-1"], [class*=" border-amber-1"], [class^="border-amber-2"], [class*=" border-amber-2"], [class^="border-amber-3"], [class*=" border-amber-3"]) {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is([class^="border-rose-1"], [class*=" border-rose-1"], [class^="border-rose-2"], [class*=" border-rose-2"]) {
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+
+/* Text readability */
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.text-slate-950, .text-slate-900, .text-slate-800) {
+  color: #f8fafc !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.text-slate-700, .text-slate-600) {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.text-slate-500, .text-slate-400) {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.text-emerald-950, .text-emerald-900, .text-emerald-800, .text-emerald-700, .text-emerald-600) {
+  color: #6ee7b7 !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.text-sky-900, .text-sky-800, .text-sky-700, .text-blue-900, .text-blue-800, .text-blue-700, .text-blue-600) {
+  color: #7dd3fc !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.text-amber-950, .text-amber-900, .text-amber-800, .text-amber-700, .text-amber-600) {
+  color: #fcd34d !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.text-rose-900, .text-rose-800, .text-rose-700, .text-rose-600) {
+  color: #fda4af !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.text-indigo-900, .text-indigo-800, .text-indigo-700, .text-purple-700, .text-purple-600) {
+  color: #c4b5fd !important;
+}
+
+/* Keep solid white text readable on filled colored buttons/badges */
+html[data-theme="executive-dark"] :is(main, .fixed) :is(.bg-emerald-600, .bg-emerald-500, .bg-blue-600, .bg-sky-600, .bg-rose-600, .bg-amber-600, .bg-indigo-600, .bg-slate-900, .bg-slate-800) {
+  color: #ffffff !important;
+}
+
+/* Form controls */
+html[data-theme="executive-dark"] :is(main, .fixed, aside, header) :is(input, select, textarea) {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+html[data-theme="executive-dark"] :is(main, .fixed) :is(input, textarea)::placeholder {
+  color: #64748b !important;
+}
+
+/* Sticky table cells & Recharts */
+html[data-theme="executive-dark"] .table-scroll-container table thead th:first-child {
+  background: #1e293b;
+}
+
+html[data-theme="executive-dark"] .table-scroll-container table tbody td:first-child {
+  background: #0f172a;
+}
+
+html[data-theme="executive-dark"] .table-scroll-container table tbody tr:hover td:first-child {
+  background: #1e293b;
+}
+
+html[data-theme="executive-dark"] .recharts-cartesian-axis-tick-value {
+  fill: #94a3b8 !important;
+}
+
+html[data-theme="executive-dark"] .recharts-cartesian-grid line {
+  stroke: #334155 !important;
+}
+
+html[data-theme="executive-dark"] .mobile-bottom-nav {
+  border-top-color: #1e293b;
+  background: rgba(15, 23, 42, 0.94);
+}

@@ -32,6 +32,9 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
   const [filterDate, setFilterDate] = useState(() => localStorage.getItem("wt_trips_filterDate") || "");
   const [deleting, setDeleting] = useState(false);
   const [approvalsOpen, setApprovalsOpen] = useState(() => localStorage.getItem("wt_trips_approvalsOpen") !== "false");
+  const [bulkDateGroup, setBulkDateGroup] = useState(null);
+  const [bulkNewDate, setBulkNewDate] = useState("");
+  const [bulkDateSaving, setBulkDateSaving] = useState(false);
 
   // Persist state
   useEffect(() => {
@@ -389,11 +392,87 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
                 canAddTrips={canAddTrips}
                 onOpenTripReview={onOpenTripReview}
                 onDuplicate={handleDuplicateTrip}
+                onBulkDateChange={(g) => {
+                  setBulkDateGroup(g);
+                  setBulkNewDate(g.date);
+                }}
               />
             ))}
           </div>
         )}
       </div>
+
+      {/* Bulk Change Date Modal */}
+      <Modal
+        open={!!bulkDateGroup}
+        onClose={() => setBulkDateGroup(null)}
+        title="Change Date for All Trips"
+      >
+        {bulkDateGroup && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!bulkNewDate || bulkNewDate === bulkDateGroup.date) {
+                setBulkDateGroup(null);
+                return;
+              }
+              setBulkDateSaving(true);
+              try {
+                const tripIds = bulkDateGroup.trips.map(t => t.id);
+                const plates = [...new Set(bulkDateGroup.trips.map(t => t.lorry).filter(Boolean))];
+                await tripService.bulkUpdateDate(tripIds, bulkNewDate, {
+                  oldDate: bulkDateGroup.date,
+                  plates,
+                });
+                if (refreshTrips) refreshTrips();
+                setBulkDateGroup(null);
+              } catch (err) {
+                alert("Failed to update trip dates: " + err.message);
+              } finally {
+                setBulkDateSaving(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600 space-y-1">
+              <div>
+                <strong>Current Date:</strong> {bulkDateGroup.date}
+              </div>
+              <div>
+                <strong>Trips Affected:</strong> {bulkDateGroup.trips.length} {bulkDateGroup.trips.length === 1 ? "trip" : "trips"}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                New Date
+              </label>
+              <input
+                type="date"
+                required
+                value={bulkNewDate}
+                onChange={(e) => setBulkNewDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-bold text-slate-800 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setBulkDateGroup(null)}
+                className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={bulkDateSaving}
+                className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {bulkDateSaving ? "Updating…" : `Move ${bulkDateGroup.trips.length} Trip${bulkDateGroup.trips.length === 1 ? "" : "s"}`}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Rejection reason modal */}
       <Modal open={!!rejectPending} onClose={() => setRejectPending(null)} title="Reject Trip">
@@ -668,7 +747,7 @@ function CollapseAllButton() {
 }
 
 // ─── Trip Group (date-grouped list) ──────────────────────────────────────────
-export function TripGroup({ group, isAdmin, onEdit, onDel, onStatusChange, markingPaid, onApprove, onReject, userId, canAddTrips, onOpenTripReview, onDuplicate }) {
+export function TripGroup({ group, isAdmin, onEdit, onDel, onStatusChange, markingPaid, onApprove, onReject, userId, canAddTrips, onOpenTripReview, onDuplicate, onBulkDateChange }) {
   const [expanded, setExpanded] = useState(true);
 
   // Listen to global collapse/expand events
@@ -713,6 +792,19 @@ export function TripGroup({ group, isAdmin, onEdit, onDel, onStatusChange, marki
               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
                 {group.trips.length} {group.trips.length === 1 ? 'trip' : 'trips'}
               </span>
+              {isAdmin && onBulkDateChange && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onBulkDateChange(group);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
+                  title="Change date for all trips in this group"
+                >
+                  📅 Change Date
+                </button>
+              )}
             </div>
           </div>
         </div>

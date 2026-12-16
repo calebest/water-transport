@@ -419,81 +419,81 @@ export default function FinancialReconciliationPage({
       {/* =========================================================================
           THE FIVE CORE QUESTIONS (TRANSPARENCY BANNER)
          ========================================================================= */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 p-5 rounded-2xl text-white shadow-md space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+      <div className="bg-gradient-to-r from-emerald-50 via-white to-sky-50 border border-emerald-200/80 p-5 rounded-2xl text-slate-800 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
           <div>
-            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 block">
+            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 block">
               Financial Transparency Checklist
             </span>
-            <h2 className="text-base sm:text-lg font-bold text-slate-100">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">
               Clear Accounting: 5 Questions Answered
             </h2>
           </div>
-          <span className="text-xs text-slate-300 font-semibold bg-white/10 px-3 py-1 rounded-full w-fit">
+          <span className="text-xs text-slate-700 font-semibold bg-white border border-slate-200 px-3 py-1 rounded-full w-fit">
             📅 {recon.dateRange.label}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           {/* Q1 */}
-          <div className="bg-white/5 hover:bg-white/10 p-3 rounded-xl border border-white/10 transition-colors">
-            <span className="text-emerald-400 font-bold block mb-1">1. Profit Generated</span>
-            <span className="text-base font-black text-white block">
+          <div className="bg-white/90 hover:bg-white p-3 rounded-xl border border-slate-200/80 transition-colors shadow-2xs">
+            <span className="text-emerald-700 font-bold block mb-1">1. Profit Generated</span>
+            <span className="text-base font-black text-slate-900 block">
               {formatKES(recon.totalProfitGenerated)}
             </span>
-            <p className="text-[11px] text-slate-300 mt-1">
+            <p className="text-[11px] text-slate-500 mt-1">
               From {recon.tripCount} trips {recon.vehicleFilter !== "all" ? `(${recon.vehicleFilter})` : "(All Vehicles)"} (Rev {formatKES(recon.tripRevenue)})
             </p>
           </div>
 
           {/* Q2 */}
-          <div className="bg-white/5 hover:bg-white/10 p-3 rounded-xl border border-white/10 transition-colors">
-            <span className="text-rose-400 font-bold block mb-1">2. Money Deducted</span>
-            <span className="text-base font-black text-rose-300 block">
+          <div className="bg-white/90 hover:bg-white p-3 rounded-xl border border-slate-200/80 transition-colors shadow-2xs">
+            <span className="text-rose-600 font-bold block mb-1">2. Money Deducted</span>
+            <span className="text-base font-black text-rose-700 block">
               - {formatKES(recon.sumAdditionalDeductions)}
             </span>
-            <p className="text-[11px] text-slate-300 mt-1">
+            <p className="text-[11px] text-slate-500 mt-1">
               {recon.additionalDeductions.length} approved extra deductions
             </p>
           </div>
 
           {/* Q3 */}
-          <div className="bg-white/5 hover:bg-white/10 p-3 rounded-xl border border-white/10 transition-colors">
-            <span className="text-sky-400 font-bold block mb-1">3. Payable to Boss</span>
-            <span className="text-base font-black text-sky-200 block">
+          <div className="bg-white/90 hover:bg-white p-3 rounded-xl border border-slate-200/80 transition-colors shadow-2xs">
+            <span className="text-sky-700 font-bold block mb-1">3. Payable to Boss</span>
+            <span className="text-base font-black text-sky-800 block">
               = {formatKES(recon.netAmountPayable)}
             </span>
-            <p className="text-[11px] text-slate-300 mt-1">
+            <p className="text-[11px] text-slate-500 mt-1">
               Entitlement after adjustments ({recon.allocationPercent}%)
             </p>
           </div>
 
           {/* Q4 */}
-          <div className="bg-white/5 hover:bg-white/10 p-3 rounded-xl border border-white/10 transition-colors">
-            <span className="text-amber-400 font-bold block mb-1">4. Actually Sent</span>
-            <span className="text-base font-black text-amber-200 block">
+          <div className="bg-white/90 hover:bg-white p-3 rounded-xl border border-slate-200/80 transition-colors shadow-2xs">
+            <span className="text-amber-700 font-bold block mb-1">4. Actually Sent</span>
+            <span className="text-base font-black text-amber-800 block">
               {formatKES(recon.actualAmountSent)}
             </span>
-            <p className="text-[11px] text-slate-300 mt-1">
+            <p className="text-[11px] text-slate-500 mt-1">
               Across {recon.paymentCount} remittance transfers
             </p>
           </div>
 
           {/* Q5 */}
           <div
-            className={`p-3 rounded-xl border transition-colors ${
+            className={`p-3 rounded-xl border transition-colors shadow-2xs ${
               recon.statusKey === "balanced"
-                ? "bg-emerald-950/60 border-emerald-500/50"
+                ? "bg-emerald-50 border-emerald-200"
                 : recon.statusKey === "due"
-                ? "bg-amber-950/60 border-amber-500/50"
-                : "bg-indigo-950/60 border-indigo-500/50"
+                ? "bg-amber-50 border-amber-200"
+                : "bg-indigo-50 border-indigo-200"
             }`}
           >
-            <span className="font-bold block mb-1 text-emerald-300">5. Outstanding Balance</span>
-            <span className="text-base font-black text-white block">
+            <span className="font-bold block mb-1 text-emerald-800">5. Outstanding Balance</span>
+            <span className="text-base font-black text-slate-900 block">
               {formatKES(Math.abs(recon.outstandingBalance))}
             </span>
-            <p className="text-[11px] font-semibold text-emerald-200 mt-1 truncate">
+            <p className="text-[11px] font-semibold text-slate-700 mt-1 truncate">
               {recon.statusKey === "balanced"
                 ? "✓ Fully balanced"
                 : recon.statusKey === "due"
@@ -1305,42 +1305,42 @@ export default function FinancialReconciliationPage({
           </p>
 
           {/* Target Period & Boss Live Preview Box */}
-          <div className="p-4 rounded-xl bg-slate-900 text-white space-y-2">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-bold uppercase tracking-wider">Report Period</span>
-              <span className="font-bold text-emerald-400">{recon.dateRange.label}</span>
+              <span className="text-slate-500 font-bold uppercase tracking-wider">Report Period</span>
+              <span className="font-bold text-emerald-700">{recon.dateRange.label}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-bold uppercase tracking-wider">Vehicle Scope</span>
-              <span className="font-bold text-emerald-400">
+              <span className="text-slate-500 font-bold uppercase tracking-wider">Vehicle Scope</span>
+              <span className="font-bold text-emerald-700">
                 {recon.vehicleFilter !== "all" ? `🚛 ${recon.vehicleFilter}` : "🚛 All Vehicles (Fleet-wide)"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-bold uppercase tracking-wider">Beneficiary</span>
-              <span className="font-bold text-slate-200">
+              <span className="text-slate-500 font-bold uppercase tracking-wider">Beneficiary</span>
+              <span className="font-bold text-slate-800">
                 {recon.bossFilter !== "all" ? recon.bossFilter : "Consolidated (All Bosses)"}
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs border-t border-white/10 pt-2">
-              <span className="text-slate-400 font-bold">Total Operating Profit Generated:</span>
-              <span className="font-bold text-white">{formatKES(recon.totalProfitGenerated)}</span>
+            <div className="flex items-center justify-between text-xs border-t border-slate-200 pt-2">
+              <span className="text-slate-500 font-bold">Total Operating Profit Generated:</span>
+              <span className="font-bold text-slate-900">{formatKES(recon.totalProfitGenerated)}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-bold">Additional Approved Deductions:</span>
-              <span className="font-bold text-rose-300">- {formatKES(recon.sumAdditionalDeductions)}</span>
+              <span className="text-slate-500 font-bold">Additional Approved Deductions:</span>
+              <span className="font-bold text-rose-600">- {formatKES(recon.sumAdditionalDeductions)}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-bold">Net Amount Payable:</span>
-              <span className="font-bold text-sky-300">{formatKES(recon.netAmountPayable)}</span>
+              <span className="text-slate-500 font-bold">Net Amount Payable:</span>
+              <span className="font-bold text-sky-700">{formatKES(recon.netAmountPayable)}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-bold">Actual Amount Remitted:</span>
-              <span className="font-bold text-amber-300">{formatKES(recon.actualAmountSent)}</span>
+              <span className="text-slate-500 font-bold">Actual Amount Remitted:</span>
+              <span className="font-bold text-amber-700">{formatKES(recon.actualAmountSent)}</span>
             </div>
-            <div className="flex items-center justify-between text-sm border-t border-white/20 pt-2 font-black">
-              <span className="text-emerald-400">Outstanding Closing Balance:</span>
-              <span className="text-white">{formatKES(Math.abs(recon.outstandingBalance))}</span>
+            <div className="flex items-center justify-between text-sm border-t border-slate-200 pt-2 font-black">
+              <span className="text-emerald-700">Outstanding Closing Balance:</span>
+              <span className="text-slate-900">{formatKES(Math.abs(recon.outstandingBalance))}</span>
             </div>
           </div>
 

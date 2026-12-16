@@ -495,6 +495,35 @@ export const tripService = {
     notifyDbMutated('trips', 'PATCH');
   },
 
+  bulkUpdateDate: async (tripIds = [], newDate, { oldDate = "", plates = [] } = {}) => {
+    if (!Array.isArray(tripIds) || tripIds.length === 0) throw new Error("No trips selected");
+    if (!newDate) throw new Error("New date is required");
+
+    const db = getDb();
+    const { error } = await db
+      .from('trips')
+      .update({ date: newDate })
+      .in('id', tripIds);
+    if (error) throw error;
+
+    // Keep linked ledger dates in sync
+    await supabase.from('broker_ledger').update({ date: newDate }).in('trip_id', tripIds);
+    await supabase.from('personnel_ledger').update({ date: newDate }).in('trip_id', tripIds);
+
+    activityLogService.log({
+      action: "trip_updated",
+      entityType: "trip",
+      entityId: tripIds[0],
+      vehiclePlate: plates.length === 1 ? plates[0] : (plates.join(", ") || null),
+      summary: `Bulk changed date for ${tripIds.length} trip${tripIds.length === 1 ? "" : "s"} from ${oldDate || "previous date"} to ${newDate}`,
+      beforeData: { date: oldDate, count: tripIds.length },
+      afterData: { date: newDate, count: tripIds.length },
+    });
+
+    notifyDbMutated('trips', 'PATCH');
+    notifyDbMutated('personnel_ledger', 'PATCH');
+  },
+
   fetchAll: async () => fetchTrips(),
 
   subscribe: (callback) => {

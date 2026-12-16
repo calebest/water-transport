@@ -1653,12 +1653,12 @@ export default function PaymentRecordsPage({ paymentRecords = [], refreshPayment
           )}
 
           {/* Live Range Preview & Matching Stats */}
-          <div className="p-4 rounded-xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-400 block">
+              <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-700 block">
                 {pdfRecipient !== "all" ? `Statement for ${pdfRecipient}` : "Consolidated Report"}
               </span>
-              <p className="text-sm font-bold text-slate-100 mt-0.5">
+              <p className="text-sm font-bold text-slate-900 mt-0.5">
                 {pdfModalTargetRange.start && pdfModalTargetRange.end
                   ? `${formatDateKE(pdfModalTargetRange.start)} to ${formatDateKE(pdfModalTargetRange.end)}`
                   : pdfModalTargetRange.label}
