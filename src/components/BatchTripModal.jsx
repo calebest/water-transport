@@ -323,7 +323,7 @@ export default function BatchTripModal({
                 className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 outline-none cursor-pointer"
               >
                 <option value="">— Optional —</option>
-                {personnel.filter((p) => p.role === "Driver" || p.role === "Both").map((p) => (
+                {personnel.filter((p) => p.status !== "Inactive" && (p.role === "Driver" || p.role === "Both")).map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
@@ -336,7 +336,7 @@ export default function BatchTripModal({
                 className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 outline-none cursor-pointer"
               >
                 <option value="">— Optional —</option>
-                {personnel.filter((p) => p.role === "Conductor" || p.role === "Both").map((p) => (
+                {personnel.filter((p) => p.status !== "Inactive" && (p.role === "Conductor" || p.role === "Both")).map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>

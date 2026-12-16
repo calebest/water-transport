@@ -326,11 +326,13 @@ export default function UsersPage({ personnel = [], brokers = [], vehicles = [] 
                           </option>
                         ))
                       ) : (
-                        personnel.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))
+                        personnel
+                          .filter((p) => p.status !== "Inactive" || p.id === u.personnel_id)
+                          .map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}{p.status === "Inactive" ? " (Inactive)" : ""}
+                            </option>
+                          ))
                       )}
                     </select>
                   </td>

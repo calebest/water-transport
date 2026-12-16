@@ -97,7 +97,7 @@ const getPageFromPath = () => {
 
 const getPathForPage = (page) => (page === "dashboard" ? "/" : `/${page}`);
 
-function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maintenance, settings, complaints, brokers = [], paymentRecords = [], financialDeductions = [], dailyMileage = [], refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage }) {
+function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maintenance, settings, complaints, brokers = [], paymentRecords = [], financialDeductions = [], dailyMileage = [], isLinkedInactive = false, refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage }) {
   const { user, profile, logout, isMainAdmin, isManager, isAdmin, isOwner, isPrivileged, personnelId, canAddTrips, userId } = useAuth();
   const [page, setPage] = useState(getPageFromPath);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -658,6 +658,16 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
                   Your account has not been linked to a profile yet. All information and records are hidden until an administrator links your profile.
                 </p>
               </div>
+            ) : isLinkedInactive ? (
+              <div className="max-w-lg mx-auto my-12 rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm space-y-3">
+                <div className="h-14 w-14 mx-auto rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center text-2xl">
+                  ⏸️
+                </div>
+                <h2 className="text-lg font-black text-slate-800">Profile Temporarily Inactive</h2>
+                <p className="text-sm text-slate-500 leading-relaxed">
+                  Your personnel profile is currently marked as Inactive. System information is temporarily hidden until an administrator marks your profile Active again.
+                </p>
+              </div>
             ) : (
               pages[activePage] || pages.dashboard
             )}
@@ -826,7 +836,12 @@ function AppInner() {
     };
   }, [user, refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage]);
 
-  const needsProfileLink = !isMainAdmin && !personnelId;
+  const linkedPersonnelRecord = useMemo(
+    () => (personnelId ? personnel.find(p => p.id === personnelId) : null),
+    [personnel, personnelId]
+  );
+  const isLinkedInactive = !isMainAdmin && linkedPersonnelRecord?.status === "Inactive";
+  const needsProfileLink = (!isMainAdmin && !personnelId) || isLinkedInactive;
 
   // Data Isolation for non-main-admins (restricted to vehicles assigned by main admin, and blank until profile is linked)
   const vehicles = useMemo(() => {
@@ -893,7 +908,7 @@ function AppInner() {
     return <PublicWebsite onOpenLogin={() => setViewMode("login")} user={null} />;
   }
 
-  return <Layout trips={trips} locations={scopedLocations} vehicles={vehicles} allVehicles={rawVehicles} personnel={scopedPersonnel} maintenance={scopedMaintenance} settings={settings} complaints={complaints} brokers={scopedBrokers} paymentRecords={needsProfileLink ? [] : paymentRecords} financialDeductions={needsProfileLink ? [] : financialDeductions} dailyMileage={scopedDailyMileage} refreshTrips={refreshTrips} refreshPaymentRecords={refreshPaymentRecords} refreshFinancialDeductions={refreshFinancialDeductions} refreshDailyMileage={refreshDailyMileage} />;
+  return <Layout trips={trips} locations={scopedLocations} vehicles={vehicles} allVehicles={rawVehicles} personnel={scopedPersonnel} maintenance={scopedMaintenance} settings={settings} complaints={complaints} brokers={scopedBrokers} paymentRecords={needsProfileLink ? [] : paymentRecords} financialDeductions={needsProfileLink ? [] : financialDeductions} dailyMileage={scopedDailyMileage} isLinkedInactive={isLinkedInactive} refreshTrips={refreshTrips} refreshPaymentRecords={refreshPaymentRecords} refreshFinancialDeductions={refreshFinancialDeductions} refreshDailyMileage={refreshDailyMileage} />;
 }
 
 export default function App() {

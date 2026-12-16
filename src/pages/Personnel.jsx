@@ -1,10 +1,29 @@
 import { useState, useMemo, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { personnelService } from "../services/personnel";
+import { financeService } from "../services/finance";
 import { Badge, Modal } from "../components/ui";
-import { fmt, summarize } from "../utils/helpers"; // fmt/summarize kept for card stats if needed
+import { fmt } from "../utils/helpers";
 
 const ROLES = ["Driver", "Conductor", "Both"];
+
+const summarizePersonLedger = (entries = []) => {
+  let totalEarned = 0;
+  let totalPaid = 0;
+  let running = 0;
+  const ledgerWithBalance = entries.map(entry => {
+    const amt = Number(entry.amount || 0);
+    if (entry.type === "earning") {
+      totalEarned += amt;
+      running += amt;
+    } else if (entry.type === "payment") {
+      totalPaid += amt;
+      running -= amt;
+    }
+    return { ...entry, runningBalance: running };
+  });
+  return { totalEarned, totalPaid, pendingBalance: totalEarned - totalPaid, ledgerWithBalance };
+};
 
 export default function PersonnelPage({ personnel, trips }) {
   const { isAdmin } = useAuth();
@@ -17,6 +36,19 @@ export default function PersonnelPage({ personnel, trips }) {
   });
   const [filterRole, setFilterRole] = useState(() => localStorage.getItem("wt_personnel_filterRole") || "All");
   const [showInactive, setShowInactive] = useState(() => localStorage.getItem("wt_personnel_showInactive") === "true");
+  const [profileTab, setProfileTab] = useState("overview");
+  const [personLedger, setPersonLedger] = useState([]);
+
+  const activeSelected = useMemo(
+    () => (selected ? (personnel.find(p => p.id === selected.id) || selected) : null),
+    [selected, personnel]
+  );
+
+  useEffect(() => {
+    if (!activeSelected?.id) return;
+    const unsub = financeService.subscribePersonnelLedger(activeSelected.id, setPersonLedger);
+    return () => unsub();
+  }, [activeSelected?.id]);
 
   useEffect(() => {
     localStorage.setItem("wt_personnel_selected", selected ? JSON.stringify(selected) : "");
@@ -30,123 +62,267 @@ export default function PersonnelPage({ personnel, trips }) {
   );
 
   // Person profile view
-  if (selected) {
-    const personTrips = trips.filter(t =>
-      t.driverId === selected.id || t.conductorId === selected.id
-    );
-    const lastTrip = personTrips.length > 0
-      ? [...personTrips].sort((a, b) => new Date(b.date) - new Date(a.date))[0]
-      : null;
+  if (activeSelected) {
+    const personTrips = trips
+      .filter(t => t.driverId === activeSelected.id || t.conductorId === activeSelected.id)
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const lastTrip = personTrips.length > 0 ? personTrips[0] : null;
+    const firstTrip = personTrips.length > 0 ? personTrips[personTrips.length - 1] : null;
+    const vehiclesOperated = [...new Set(personTrips.map(t => t.lorry).filter(Boolean))];
+    const totalRevenueGenerated = personTrips.reduce((s, t) => s + Number(t.revenue || 0), 0);
+
+    const { totalEarned, totalPaid, pendingBalance, ledgerWithBalance } = summarizePersonLedger(personLedger);
+
+    const joinedDisplay = activeSelected.created_at
+      ? new Date(activeSelected.created_at).toLocaleString()
+      : (firstTrip?.date ? `${firstTrip.date} (First recorded trip)` : "Not recorded");
+
     return (
       <div className="space-y-6">
-        <button onClick={() => setSelected(null)} className="inline-flex items-center gap-2 text-sm font-bold text-slate-400 hover:text-emerald-600 transition-colors bg-white px-4 py-2 rounded-xl shadow-sm border border-slate-100 w-fit">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
-          Back to Directory
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button onClick={() => setSelected(null)} className="inline-flex items-center gap-2 text-sm font-bold text-slate-400 hover:text-emerald-600 transition-colors bg-white px-4 py-2 rounded-xl shadow-sm border border-slate-100 w-fit cursor-pointer">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            Back to Directory
+          </button>
+
+          {isAdmin && (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => personnelService.update(activeSelected.id, { ...activeSelected, status: activeSelected.status === "Active" ? "Inactive" : "Active" })}
+                className={`rounded-xl px-4 py-2 text-xs font-bold border transition-colors cursor-pointer ${
+                  activeSelected.status === "Active"
+                    ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                }`}
+              >
+                {activeSelected.status === "Active" ? "Mark as Inactive" : "Mark as Active"}
+              </button>
+              <button
+                onClick={() => setEditPerson(activeSelected)}
+                className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
+              >
+                Edit Profile
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Hero Header */}
         <div className="relative overflow-hidden rounded-3xl bg-slate-900 shadow-xl border border-slate-800 p-6 lg:p-8">
-          {/* Subtle background glow */}
           <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-emerald-500/20 blur-3xl pointer-events-none"></div>
           <div className="absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl pointer-events-none"></div>
           
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="flex items-center gap-5">
-              <div className={`h-20 w-20 rounded-2xl bg-gradient-to-br ${selected.role === "Driver" ? "from-blue-400 to-blue-600" : selected.role === "Conductor" ? "from-amber-400 to-amber-600" : "from-emerald-400 to-emerald-600"} flex items-center justify-center text-3xl font-black text-white shadow-lg border-2 border-white/20 flex-shrink-0`}>
-                {selected.name.charAt(0).toUpperCase()}
+              <div className={`h-20 w-20 rounded-2xl bg-gradient-to-br ${activeSelected.role === "Driver" ? "from-blue-400 to-blue-600" : activeSelected.role === "Conductor" ? "from-amber-400 to-amber-600" : "from-emerald-400 to-emerald-600"} flex items-center justify-center text-3xl font-black text-white shadow-lg border-2 border-white/20 flex-shrink-0`}>
+                {activeSelected.name.charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <h2 className="text-3xl font-black text-white tracking-tight truncate">{selected.name}</h2>
+                <h2 className="text-3xl font-black text-white tracking-tight truncate">{activeSelected.name}</h2>
                 <div className="flex flex-wrap items-center gap-2 mt-2">
-                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${selected.role === "Driver" ? "bg-blue-500/20 text-blue-300 border border-blue-500/30" : selected.role === "Conductor" ? "bg-amber-500/20 text-amber-300 border border-amber-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"}`}>{selected.role}</span>
-                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${selected.status === "Active" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-slate-500/30 text-slate-300 border border-slate-500/30"}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${selected.status === "Active" ? "bg-emerald-400" : "bg-slate-400"}`}></span>
-                    {selected.status}
+                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${activeSelected.role === "Driver" ? "bg-blue-500/20 text-blue-300 border border-blue-500/30" : activeSelected.role === "Conductor" ? "bg-amber-500/20 text-amber-300 border border-amber-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"}`}>{activeSelected.role}</span>
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${activeSelected.status === "Active" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-slate-500/30 text-slate-300 border border-slate-500/30"}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${activeSelected.status === "Active" ? "bg-emerald-400" : "bg-slate-400"}`}></span>
+                    {activeSelected.status}
                   </span>
                 </div>
+                <p className="text-xs text-slate-400 mt-2">
+                  Joined: <span className="text-slate-200 font-semibold">{joinedDisplay}</span>
+                </p>
               </div>
             </div>
-            <p className="text-slate-500 text-sm mt-1 font-medium">{personTrips.length} trip{personTrips.length !== 1 ? "s" : ""} on record</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Phone */}
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm flex items-start gap-4 hover:shadow-md transition-shadow">
-            <div className="p-3 bg-blue-50 text-blue-600 rounded-xl flex-shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Phone Number</p>
-              <p className="text-base font-bold text-slate-800 truncate">{selected.phone || "Not provided"}</p>
-            </div>
-          </div>
-
-          {/* ID Number */}
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm flex items-start gap-4 hover:shadow-md transition-shadow">
-            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl flex-shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" /></svg>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">National ID</p>
-              <p className="text-base font-bold text-slate-800 truncate">{selected.idNumber || "Not provided"}</p>
-            </div>
-          </div>
-
-          {/* Role */}
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm flex items-start gap-4 hover:shadow-md transition-shadow">
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl flex-shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Role / Position</p>
-              <p className="text-base font-bold text-slate-800">{selected.role}</p>
-            </div>
-          </div>
-
-          {/* Status */}
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm flex items-start gap-4 hover:shadow-md transition-shadow">
-            <div className={`p-3 rounded-xl flex-shrink-0 ${selected.status === "Active" ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-500"}`}>
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Employment Status</p>
-              <p className={`text-base font-bold ${selected.status === "Active" ? "text-emerald-600" : "text-slate-500"}`}>{selected.status || "Unknown"}</p>
-            </div>
-          </div>
-
-          {/* Total Trips */}
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm flex items-start gap-4 hover:shadow-md transition-shadow">
-            <div className="p-3 bg-purple-50 text-purple-600 rounded-xl flex-shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Total Trips</p>
-              <p className="text-base font-bold text-slate-800">{personTrips.length} trip{personTrips.length !== 1 ? "s" : ""}</p>
-            </div>
-          </div>
-
-          {/* Last Active Trip */}
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm flex items-start gap-4 hover:shadow-md transition-shadow">
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl flex-shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Last Active Trip</p>
-              <p className="text-base font-bold text-slate-800">{lastTrip ? lastTrip.date : "No trips yet"}</p>
+            <div className="text-left md:text-right">
+              <p className="text-slate-400 text-xs uppercase tracking-wider font-bold">Total Trips Completed</p>
+              <p className="text-2xl font-black text-white">{personTrips.length}</p>
+              <p className="text-xs text-emerald-400 font-semibold mt-0.5">
+                {fmt(totalRevenueGenerated)} revenue generated
+              </p>
             </div>
           </div>
         </div>
 
-        {selected.notes && (
-          <div className="rounded-2xl border border-amber-100 bg-amber-50 p-5 shadow-sm">
-            <div className="flex items-center gap-2 mb-2">
-              <svg className="w-4 h-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-              <p className="text-xs font-bold uppercase tracking-widest text-amber-600">Internal Notes</p>
+        {/* Financial Summary KPIs */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Total Money Earned</p>
+            <p className="text-2xl font-black text-emerald-600 mt-1">{fmt(totalEarned)}</p>
+            <p className="text-xs text-slate-400 mt-1">
+              {ledgerWithBalance.filter(e => e.type === "earning").length} earning {ledgerWithBalance.filter(e => e.type === "earning").length === 1 ? "entry" : "entries"}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Total Paid / Settled</p>
+            <p className="text-2xl font-black text-slate-800 mt-1">{fmt(totalPaid)}</p>
+            <p className="text-xs text-slate-400 mt-1">
+              {ledgerWithBalance.filter(e => e.type === "payment").length} payment {ledgerWithBalance.filter(e => e.type === "payment").length === 1 ? "record" : "records"}
+            </p>
+          </div>
+          <div className={`rounded-2xl border p-5 shadow-sm ${pendingBalance > 0 ? "border-amber-200 bg-amber-50/40" : "border-slate-100 bg-white"}`}>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Pending Balance</p>
+            <p className={`text-2xl font-black mt-1 ${pendingBalance > 0 ? "text-amber-700" : "text-emerald-600"}`}>
+              {fmt(pendingBalance)}
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              {pendingBalance > 0 ? "Outstanding to pay" : "Fully settled"}
+            </p>
+          </div>
+        </div>
+
+        {/* Profile Sub-Navigation Tabs */}
+        <div className="inline-flex p-1 bg-slate-100 rounded-2xl border border-slate-200/70">
+          {[
+            { id: "overview", label: "Overview & Details" },
+            { id: "earnings", label: `Earnings & Ledger (${ledgerWithBalance.length})` },
+            { id: "trips", label: `Trip History (${personTrips.length})` },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setProfileTab(tab.id)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                profileTab === tab.id
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {profileTab === "overview" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Joined Date & Time</p>
+                <p className="text-sm font-bold text-slate-800">{joinedDisplay}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Phone Number</p>
+                <p className="text-base font-bold text-slate-800 truncate">{activeSelected.phone || "Not provided"}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">National ID</p>
+                <p className="text-base font-bold text-slate-800 truncate">{activeSelected.idNumber || "Not provided"}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Role / Position</p>
+                <p className="text-base font-bold text-slate-800">{activeSelected.role}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Last Active Trip</p>
+                <p className="text-base font-bold text-slate-800">{lastTrip ? lastTrip.date : "No trips yet"}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Vehicles Operated</p>
+                <p className="text-sm font-bold text-slate-800">
+                  {vehiclesOperated.length > 0 ? vehiclesOperated.join(", ") : "None yet"}
+                </p>
+              </div>
             </div>
-            <p className="text-sm font-medium text-amber-900 leading-relaxed">{selected.notes}</p>
+
+            {activeSelected.notes && (
+              <div className="rounded-2xl border border-amber-100 bg-amber-50 p-5 shadow-sm">
+                <p className="text-xs font-bold uppercase tracking-widest text-amber-600 mb-1">Internal Notes</p>
+                <p className="text-sm font-medium text-amber-900 leading-relaxed">{activeSelected.notes}</p>
+              </div>
+            )}
           </div>
         )}
+
+        {profileTab === "earnings" && (
+          <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Activity / Notes</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-4 py-3 text-right">Running Balance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {ledgerWithBalance.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-10 text-center text-slate-400">No earnings or payments recorded yet.</td>
+                    </tr>
+                  ) : [...ledgerWithBalance].reverse().map((entry) => (
+                    <tr key={entry.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">{entry.date}</td>
+                      <td className="px-4 py-3">
+                        <Badge color={entry.type === "earning" ? "green" : "blue"}>
+                          {entry.type === "earning" ? "Earned" : "Paid"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">{entry.notes || "—"}</td>
+                      <td className={`px-4 py-3 text-right font-mono font-bold ${entry.type === "earning" ? "text-emerald-600" : "text-rose-600"}`}>
+                        {entry.type === "earning" ? "+" : "-"}{fmt(entry.amount)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-black text-slate-800">{fmt(entry.runningBalance)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {profileTab === "trips" && (
+          <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Trip #</th>
+                    <th className="px-4 py-3">Vehicle</th>
+                    <th className="px-4 py-3">Location</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3 text-right">Revenue</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {personTrips.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-10 text-center text-slate-400">No trips recorded for this individual yet.</td>
+                    </tr>
+                  ) : personTrips.map((t) => {
+                    const roleOnTrip =
+                      t.driverId === activeSelected.id && t.conductorId === activeSelected.id
+                        ? "Driver & Conductor"
+                        : t.driverId === activeSelected.id
+                        ? "Driver"
+                        : "Conductor";
+                    return (
+                      <tr key={t.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">{t.date}</td>
+                        <td className="px-4 py-3 font-mono font-bold text-slate-800">{t.tripNumber || "—"}</td>
+                        <td className="px-4 py-3 font-black text-slate-700">{t.lorry}</td>
+                        <td className="px-4 py-3 text-slate-600">{t.location}</td>
+                        <td className="px-4 py-3">
+                          <Badge color={roleOnTrip === "Driver" ? "blue" : "amber"}>{roleOnTrip}</Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">{fmt(t.revenue)}</td>
+                        <td className="px-4 py-3">
+                          <Badge color={t.status === "Paid" ? "green" : t.status === "Partial" ? "amber" : "red"}>
+                            {t.status || "Pending"}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        <Modal open={!!editPerson} onClose={() => setEditPerson(null)} title="Edit Person">
+          {editPerson && <PersonnelForm initial={editPerson} onSave={d => personnelService.update(editPerson.id, d)} onCancel={() => setEditPerson(null)} />}
+        </Modal>
       </div>
     );
   }
@@ -187,7 +363,7 @@ export default function PersonnelPage({ personnel, trips }) {
               : "bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:text-slate-800 shadow-sm"
           }`}>
           <span className={`w-2 h-2 rounded-full ${showInactive ? 'bg-rose-500' : 'bg-slate-300'}`}></span>
-          {showInactive ? "Hiding Inactive" : "Show Inactive"}
+          {showInactive ? "Showing Inactive" : "Show Inactive"}
         </button>
       </div>
 

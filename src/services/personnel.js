@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { supabase, notifyDbMutated } from "./supabase";
 
 const fetchPersonnel = async () => {
   const { data, error } = await supabase.from('personnel').select('*').order('name');
@@ -21,6 +21,7 @@ export const personnelService = {
       .select()
       .single();
     if (error) throw error;
+    notifyDbMutated('personnel', 'POST');
     return { ...inserted, idNumber: inserted.id_number };
   },
 
@@ -37,6 +38,7 @@ export const personnelService = {
       })
       .eq('id', id);
     if (error) throw error;
+    notifyDbMutated('personnel', 'PATCH');
   },
 
   delete: async (id) => {
@@ -50,6 +52,7 @@ export const personnelService = {
     // Step 5: Now safe to delete the personnel record
     const { error } = await supabase.from('personnel').delete().eq('id', id);
     if (error) throw error;
+    notifyDbMutated('personnel', 'PATCH');
   },
 
   subscribe: (callback) => {
