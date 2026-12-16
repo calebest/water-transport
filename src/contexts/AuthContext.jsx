@@ -13,37 +13,10 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let profileSubscription = null;
-
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      const currentUser = session?.user ?? null;
-      setUser(currentUser);
-      if (currentUser) {
-        fetchProfile(currentUser.id);
-      } else {
-        setProfile(null);
-        setLoading(false);
-      }
-    });
-
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      clearCachedActor();
-      const currentUser = session?.user ?? null;
-      setUser(currentUser);
-      if (currentUser) {
-        fetchProfile(currentUser.id);
-      } else {
-        setProfile(null);
-        setLoading(false);
-        if (profileSubscription) {
-          profileSubscription.unsubscribe();
-          profileSubscription = null;
-        }
-      }
-    });
+    let activeUid = null;
 
     const fetchProfile = async (uid) => {
+      activeUid = uid;
       // Fetch initial profile
       const { data, error } = await supabase.from('profiles').select('*').eq('id', uid).single();
       if (!error && data) {
@@ -69,8 +42,53 @@ export function AuthProvider({ children }) {
       }
     };
 
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser) {
+        fetchProfile(currentUser.id);
+      } else {
+        setProfile(null);
+        setLoading(false);
+      }
+    });
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      clearCachedActor();
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser) {
+        fetchProfile(currentUser.id);
+      } else {
+        activeUid = null;
+        setProfile(null);
+        setLoading(false);
+        if (profileSubscription) {
+          profileSubscription.unsubscribe();
+          profileSubscription = null;
+        }
+      }
+    });
+
+    // Re-sync profile when tab regains focus or profile is mutated locally
+    const handleSyncProfile = () => {
+      if (activeUid && (typeof document === "undefined" || document.visibilityState === "visible")) {
+        supabase.from('profiles').select('*').eq('id', activeUid).single().then(({ data, error }) => {
+          if (!error && data) setProfile(data);
+        });
+      }
+    };
+    window.addEventListener("focus", handleSyncProfile);
+    document.addEventListener("visibilitychange", handleSyncProfile);
+    window.addEventListener("db_mutated", handleSyncProfile);
+
     return () => {
       subscription.unsubscribe();
+      window.removeEventListener("focus", handleSyncProfile);
+      document.removeEventListener("visibilitychange", handleSyncProfile);
+      window.removeEventListener("db_mutated", handleSyncProfile);
       if (profileSubscription) {
         profileSubscription.unsubscribe();
       }

@@ -98,7 +98,7 @@ const getPageFromPath = () => {
 const getPathForPage = (page) => (page === "dashboard" ? "/" : `/${page}`);
 
 function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maintenance, settings, complaints, brokers = [], paymentRecords = [], financialDeductions = [], dailyMileage = [], refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage }) {
-  const { user, profile, logout, isMainAdmin, isManager, isAdmin, isOwner, isPrivileged, personnelId, canAddTrips } = useAuth();
+  const { user, profile, logout, isMainAdmin, isManager, isAdmin, isOwner, isPrivileged, personnelId, canAddTrips, userId } = useAuth();
   const [page, setPage] = useState(getPageFromPath);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reviewTrip, setReviewTrip] = useState(null);
@@ -458,8 +458,8 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
               setMobileMenuOpen(false);
             }}
             className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${activePage === "dashboard"
-                ? shell.navActive
-                : `text-slate-600 ${shell.navInactiveHover}`
+              ? shell.navActive
+              : `text-slate-600 ${shell.navInactiveHover}`
               }`}
           >
             <span className={activePage === "dashboard" ? shell.navActiveIcon : "text-slate-400 text-lg"}>📊</span>
@@ -523,8 +523,8 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
                               setMobileMenuOpen(false);
                             }}
                             className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${isActive
-                                ? shell.navActive
-                                : `text-slate-600 ${shell.navInactiveHover}`
+                              ? shell.navActive
+                              : `text-slate-600 ${shell.navInactiveHover}`
                               }`}
                           >
                             <span className={isActive ? shell.navActiveIcon : "text-slate-400 text-base shrink-0"}>{item.icon}</span>
@@ -625,8 +625,8 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
                         key={n.id}
                         onClick={() => navigateToPage(n.id)}
                         className={`relative flex items-center gap-2 whitespace-nowrap px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 ease-out cursor-pointer ${isActive
-                            ? shell.subnavActive
-                            : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
+                          ? shell.subnavActive
+                          : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
                           }`}
                       >
                         <span className={`transition-transform duration-200 ${isActive ? 'scale-105 opacity-100' : 'opacity-70 grayscale'}`}>{n.icon}</span>
@@ -648,7 +648,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
 
         <main className="flex-1 min-w-0 w-full p-3 lg:p-8 pb-24 lg:pb-8">
           <div className="w-full min-w-0 max-w-5xl mx-auto">
-            {!isPrivileged && !personnelId ? (
+            {!isMainAdmin && !personnelId ? (
               <div className="max-w-lg mx-auto my-12 rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm space-y-3">
                 <div className="h-14 w-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl">
                   🔗
@@ -826,7 +826,7 @@ function AppInner() {
     };
   }, [user, refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage]);
 
-  const needsProfileLink = !isPrivileged && !personnelId;
+  const needsProfileLink = !isMainAdmin && !personnelId;
 
   // Data Isolation for non-main-admins (restricted to vehicles assigned by main admin, and blank until profile is linked)
   const vehicles = useMemo(() => {
@@ -834,7 +834,7 @@ function AppInner() {
     if (isMainAdmin) return rawVehicles;
     const allowedIds = new Set(assignedVehicleIds);
     return rawVehicles.filter(v => allowedIds.has(v.id));
-  }, [rawVehicles, isMainAdmin, assignedVehicleIds, needsProfileLink, user]);
+  }, [rawVehicles, isMainAdmin, assignedVehicleIds, needsProfileLink]);
 
   const assignedPlates = useMemo(() => new Set(vehicles.map(v => v.plate)), [vehicles]);
 
@@ -849,13 +849,13 @@ function AppInner() {
       t.conductorId === personnelId ||
       (currentUserId && t.submittedBy === currentUserId)
     );
-  }, [rawTrips, isMainAdmin, isPrivileged, isDriver, isConductor, assignedPlates, personnelId, user, needsProfileLink]);
+  }, [rawTrips, isMainAdmin, isPrivileged, isDriver, isConductor, assignedPlates, personnelId, user?.id, user?.uid, needsProfileLink]);
 
   const scopedMaintenance = useMemo(() => {
     if (!user || needsProfileLink) return [];
     if (isMainAdmin) return maintenance;
     return maintenance.filter(m => assignedPlates.has(m.lorry));
-  }, [maintenance, isMainAdmin, assignedPlates, needsProfileLink, user]);
+  }, [maintenance, isMainAdmin, assignedPlates, needsProfileLink]);
 
   const scopedDailyMileage = useMemo(() => {
     if (!user || needsProfileLink) return [];
@@ -865,7 +865,7 @@ function AppInner() {
       assignedPlates.has(m.vehicle_plate) ||
       (m.vehicle_id && allowedIds.has(m.vehicle_id))
     );
-  }, [dailyMileage, isMainAdmin, assignedPlates, assignedVehicleIds, needsProfileLink, user]);
+  }, [dailyMileage, isMainAdmin, assignedPlates, assignedVehicleIds, needsProfileLink]);
 
   const scopedLocations = needsProfileLink ? [] : locations;
   const scopedPersonnel = needsProfileLink ? [] : personnel;
@@ -893,7 +893,7 @@ function AppInner() {
     return <PublicWebsite onOpenLogin={() => setViewMode("login")} user={null} />;
   }
 
-  return <Layout trips={trips} locations={scopedLocations} vehicles={vehicles} allVehicles={rawVehicles} personnel={scopedPersonnel} maintenance={scopedMaintenance} settings={settings} complaints={complaints} brokers={scopedBrokers} paymentRecords={paymentRecords} financialDeductions={financialDeductions} dailyMileage={scopedDailyMileage} refreshTrips={refreshTrips} refreshPaymentRecords={refreshPaymentRecords} refreshFinancialDeductions={refreshFinancialDeductions} refreshDailyMileage={refreshDailyMileage} />;
+  return <Layout trips={trips} locations={scopedLocations} vehicles={vehicles} allVehicles={rawVehicles} personnel={scopedPersonnel} maintenance={scopedMaintenance} settings={settings} complaints={complaints} brokers={scopedBrokers} paymentRecords={needsProfileLink ? [] : paymentRecords} financialDeductions={needsProfileLink ? [] : financialDeductions} dailyMileage={scopedDailyMileage} refreshTrips={refreshTrips} refreshPaymentRecords={refreshPaymentRecords} refreshFinancialDeductions={refreshFinancialDeductions} refreshDailyMileage={refreshDailyMileage} />;
 }
 
 export default function App() {
