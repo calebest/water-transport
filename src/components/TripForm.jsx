@@ -78,6 +78,8 @@ const normaliseExpenses = (exp = {}) => ({
   police: exp.police ?? "",
   repairs: exp.repairs ?? "",
   petrol: exp.petrol ?? exp.fuel ?? "",
+  dieselPricePerLitre: exp.dieselPricePerLitre ?? "",
+  dieselLitres: exp.dieselLitres ?? "",
   _payers: exp._payers || {},
   _defaultPayer: exp._defaultPayer || "Company",
   custom: (exp.custom || []).map((c, i) => ({
@@ -100,6 +102,7 @@ export default function TripForm({
   personnel = [],
   vehicles = [],
   brokers = [],
+  settings = {},
   onSave,
   onCancel,
 }) {
@@ -238,6 +241,13 @@ export default function TripForm({
       ? Number(form.odometerEnd) - Number(form.odometerStart)
       : null;
 
+  const dieselPricePerLitre = Number(settings?.dieselPricePerLitre || form.expenses?.dieselPricePerLitre || 0);
+  const dieselAmountNum = Number(form.expenses?.diesel || 0);
+  const dieselLitres =
+    dieselPricePerLitre > 0 && dieselAmountNum > 0
+      ? Number((dieselAmountNum / dieselPricePerLitre).toFixed(2))
+      : 0;
+
   const handleSubmit = async () => {
     if (!form.date || !form.tripNumber || !form.location || !form.revenue) {
       alert("Date, trip number, location, and revenue are required.");
@@ -255,7 +265,11 @@ export default function TripForm({
     }));
     const payload = {
       ...form,
-      expenses: { ...form.expenses, custom: cleanCustom },
+      expenses: {
+        ...form.expenses,
+        custom: cleanCustom,
+        ...(dieselPricePerLitre > 0 ? { dieselPricePerLitre, dieselLitres } : {}),
+      },
       deductions: {
         loanRecovery: Number(form.deductions?.loanRecovery || 0),
         advanceRecovery: Number(form.deductions?.advanceRecovery || 0),
@@ -290,7 +304,11 @@ export default function TripForm({
     }));
     const payload = {
       ...form,
-      expenses: { ...form.expenses, custom: cleanCustom },
+      expenses: {
+        ...form.expenses,
+        custom: cleanCustom,
+        ...(dieselPricePerLitre > 0 ? { dieselPricePerLitre, dieselLitres } : {}),
+      },
       deductions: {
         loanRecovery: Number(form.deductions?.loanRecovery || 0),
         advanceRecovery: Number(form.deductions?.advanceRecovery || 0),
@@ -711,6 +729,22 @@ export default function TripForm({
                   onChange={v => setPayer(k, v)}
                 />
               </div>
+              {k === "diesel" && (
+                <div className="flex items-center justify-between text-[11px] px-0.5">
+                  {dieselPricePerLitre > 0 ? (
+                    <>
+                      <span className="font-bold text-amber-700">
+                        {dieselLitres > 0 ? `${dieselLitres.toFixed(2)} L used` : "0.00 L"}
+                      </span>
+                      <span className="font-mono text-slate-400">
+                        @ KES {dieselPricePerLitre}/L
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-slate-400">Set KES/L in Settings to calc litres</span>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>

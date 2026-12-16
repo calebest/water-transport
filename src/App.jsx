@@ -98,7 +98,7 @@ const getPageFromPath = () => {
 const getPathForPage = (page) => (page === "dashboard" ? "/" : `/${page}`);
 
 function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maintenance, settings, complaints, brokers = [], paymentRecords = [], financialDeductions = [], dailyMileage = [], refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage }) {
-  const { user, profile, logout, isMainAdmin, isManager, isAdmin, isOwner, isPrivileged, personnelId, canAddTrips, userId } = useAuth();
+  const { user, profile, logout, isMainAdmin, isManager, isAdmin, isOwner, isPrivileged, personnelId, canAddTrips } = useAuth();
   const [page, setPage] = useState(getPageFromPath);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reviewTrip, setReviewTrip] = useState(null);
@@ -360,7 +360,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
       />
     ),
     locations: <LocationsPage locations={locations} />,
-    vehicles: <VehiclesPage vehicles={vehicles} trips={trips} locations={locations} personnel={personnel} brokers={brokers} onOpenTripReview={openTripReview} />,
+    vehicles: <VehiclesPage vehicles={vehicles} trips={trips} locations={locations} personnel={personnel} brokers={brokers} settings={settings} onOpenTripReview={openTripReview} />,
     personnel: <PersonnelPage personnel={personnel} trips={trips} />,
     "financial-reconciliation": (
       <FinancialReconciliationPage
@@ -648,7 +648,19 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
 
         <main className="flex-1 min-w-0 w-full p-3 lg:p-8 pb-24 lg:pb-8">
           <div className="w-full min-w-0 max-w-5xl mx-auto">
-            {pages[activePage] || pages.dashboard}
+            {!isPrivileged && !personnelId ? (
+              <div className="max-w-lg mx-auto my-12 rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm space-y-3">
+                <div className="h-14 w-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl">
+                  🔗
+                </div>
+                <h2 className="text-lg font-black text-slate-800">Profile Not Linked Yet</h2>
+                <p className="text-sm text-slate-500 leading-relaxed">
+                  Your account has not been linked to a profile yet. All information and records are hidden until an administrator links your profile.
+                </p>
+              </div>
+            ) : (
+              pages[activePage] || pages.dashboard
+            )}
           </div>
         </main>
 
@@ -691,6 +703,7 @@ function Layout({ trips, locations, vehicles, allVehicles = [], personnel, maint
               personnel={personnel}
               brokers={brokers}
               vehicles={vehicles}
+              settings={settings}
               onSave={handleSaveTripEdit}
               onCancel={() => setTripEditTrip(null)}
             />
@@ -813,18 +826,20 @@ function AppInner() {
     };
   }, [user, refreshTrips, refreshPaymentRecords, refreshFinancialDeductions, refreshDailyMileage]);
 
-  // Data Isolation for non-main-admins (restricted to vehicles assigned by main admin)
+  const needsProfileLink = !isPrivileged && !personnelId;
+
+  // Data Isolation for non-main-admins (restricted to vehicles assigned by main admin, and blank until profile is linked)
   const vehicles = useMemo(() => {
-    if (!user) return [];
+    if (!user || needsProfileLink) return [];
     if (isMainAdmin) return rawVehicles;
     const allowedIds = new Set(assignedVehicleIds);
     return rawVehicles.filter(v => allowedIds.has(v.id));
-  }, [rawVehicles, isMainAdmin, assignedVehicleIds]);
+  }, [rawVehicles, isMainAdmin, assignedVehicleIds, needsProfileLink, user]);
 
   const assignedPlates = useMemo(() => new Set(vehicles.map(v => v.plate)), [vehicles]);
 
   const trips = useMemo(() => {
-    if (!user) return [];
+    if (!user || needsProfileLink) return [];
     if (isMainAdmin) return rawTrips;
     const vehicleScoped = rawTrips.filter(t => assignedPlates.has(t.lorry));
     if (isPrivileged || isDriver || isConductor) return vehicleScoped;
@@ -834,23 +849,27 @@ function AppInner() {
       t.conductorId === personnelId ||
       (currentUserId && t.submittedBy === currentUserId)
     );
-  }, [rawTrips, isMainAdmin, isPrivileged, isDriver, isConductor, assignedPlates, personnelId, user?.id, user?.uid]);
+  }, [rawTrips, isMainAdmin, isPrivileged, isDriver, isConductor, assignedPlates, personnelId, user, needsProfileLink]);
 
   const scopedMaintenance = useMemo(() => {
-    if (!user) return [];
+    if (!user || needsProfileLink) return [];
     if (isMainAdmin) return maintenance;
     return maintenance.filter(m => assignedPlates.has(m.lorry));
-  }, [maintenance, isMainAdmin, assignedPlates]);
+  }, [maintenance, isMainAdmin, assignedPlates, needsProfileLink, user]);
 
   const scopedDailyMileage = useMemo(() => {
-    if (!user) return [];
+    if (!user || needsProfileLink) return [];
     if (isMainAdmin) return dailyMileage;
     const allowedIds = new Set(assignedVehicleIds);
     return dailyMileage.filter(m =>
       assignedPlates.has(m.vehicle_plate) ||
       (m.vehicle_id && allowedIds.has(m.vehicle_id))
     );
-  }, [dailyMileage, isMainAdmin, assignedPlates, assignedVehicleIds]);
+  }, [dailyMileage, isMainAdmin, assignedPlates, assignedVehicleIds, needsProfileLink, user]);
+
+  const scopedLocations = needsProfileLink ? [] : locations;
+  const scopedPersonnel = needsProfileLink ? [] : personnel;
+  const scopedBrokers = needsProfileLink ? [] : brokers;
 
   const [viewMode, setViewMode] = useState(() => {
     const p = window.location.pathname.toLowerCase().replace(/\/+$/, "");
@@ -874,7 +893,7 @@ function AppInner() {
     return <PublicWebsite onOpenLogin={() => setViewMode("login")} user={null} />;
   }
 
-  return <Layout trips={trips} locations={locations} vehicles={vehicles} allVehicles={rawVehicles} personnel={personnel} maintenance={scopedMaintenance} settings={settings} complaints={complaints} brokers={brokers} paymentRecords={paymentRecords} financialDeductions={financialDeductions} dailyMileage={scopedDailyMileage} refreshTrips={refreshTrips} refreshPaymentRecords={refreshPaymentRecords} refreshFinancialDeductions={refreshFinancialDeductions} refreshDailyMileage={refreshDailyMileage} />;
+  return <Layout trips={trips} locations={scopedLocations} vehicles={vehicles} allVehicles={rawVehicles} personnel={scopedPersonnel} maintenance={scopedMaintenance} settings={settings} complaints={complaints} brokers={scopedBrokers} paymentRecords={paymentRecords} financialDeductions={financialDeductions} dailyMileage={scopedDailyMileage} refreshTrips={refreshTrips} refreshPaymentRecords={refreshPaymentRecords} refreshFinancialDeductions={refreshFinancialDeductions} refreshDailyMileage={refreshDailyMileage} />;
 }
 
 export default function App() {

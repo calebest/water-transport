@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { supabase, notifyDbMutated } from "./supabase";
 
 export const financeService = {
   // --- BROKER LEDGER & SETTLEMENTS ---
@@ -20,11 +20,11 @@ export const financeService = {
 
     if (lorry) query = query.eq('lorry', lorry);
     if (startDate) query = query.gte('date', startDate);
-      
+
     const { data: unpaidTripsRaw, error: tripsError } = await query;
-      
+
     if (tripsError) throw tripsError;
-    
+
     let unpaidTrips = unpaidTripsRaw
       .filter(t => Number(t.revenue || 0) > 0)
       .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
@@ -42,8 +42,8 @@ export const financeService = {
 
       if (tripBalance <= 0) continue;
 
-      let paymentToApply = 0;
-      let newStatus = trip.status;
+      let paymentToApply;
+      let newStatus;
 
       if (remainingAmount >= tripBalance) {
         paymentToApply = tripBalance;
@@ -117,10 +117,10 @@ export const financeService = {
     for (const link of linkedTrips) {
       const { data: trip } = await supabase.from('trips').select('amount_paid, revenue').eq('id', link.tripId).single();
       if (!trip) continue;
-      
+
       const newAmountPaid = Math.max(0, Number(trip.amount_paid || 0) - Number(link.applied || 0));
       const newStatus = newAmountPaid <= 0 ? "Pending" : (newAmountPaid >= Number(trip.revenue) ? "Paid" : "Partial");
-      
+
       await supabase.from('trips').update({
         amount_paid: newAmountPaid,
         status: newStatus,
@@ -186,7 +186,7 @@ export const financeService = {
 
   updateBrokerEntry: async (entryId, updates) => {
     if (!entryId) throw new Error("Entry ID required");
-    
+
     // First fetch the entry to see if it has a settlement_id
     const { data: entry, error: fetchErr } = await supabase.from('broker_ledger').select('settlement_id').eq('id', entryId).single();
     if (fetchErr) throw fetchErr;
@@ -196,10 +196,10 @@ export const financeService = {
     if (!updatedLedger || updatedLedger.length === 0) {
       throw new Error("Update blocked by database permissions (RLS returned 0 rows). Please check your account role.");
     }
-    
+
     if (entry.settlement_id && updates.lorry !== undefined) {
       // Also update the settlement record's lorry to keep them in sync
-      const { data: updatedStl, error: stlErr } = await supabase.from('settlements').update({ lorry: updates.lorry }).eq('id', entry.settlement_id).select();
+      const { error: stlErr } = await supabase.from('settlements').update({ lorry: updates.lorry }).eq('id', entry.settlement_id).select();
       if (stlErr) throw stlErr;
     }
   },
@@ -214,14 +214,14 @@ export const financeService = {
   subscribeBrokerLedger: (brokerId, callback) => {
 
     if (!brokerId) {
-        callback([]);
-        return () => {};
+      callback([]);
+      return () => { };
     }
-    
+
     const sortLedger = (a, b) => {
       const dateCompare = (a.date || "").localeCompare(b.date || "");
       if (dateCompare !== 0) return dateCompare;
-      
+
       const numA = parseInt(String(a.trips?.trip_number || a.notes?.match(/Trip (\d+)/)?.[1] || "0").replace(/\D/g, ""), 10) || 0;
       const numB = parseInt(String(b.trips?.trip_number || b.notes?.match(/Trip (\d+)/)?.[1] || "0").replace(/\D/g, ""), 10) || 0;
       if (numA !== numB) return numA - numB;
@@ -248,7 +248,7 @@ export const financeService = {
         }
       })
       .subscribe();
-      
+
     return () => supabase.removeChannel(channel);
   },
 
@@ -267,6 +267,25 @@ export const financeService = {
     }).select().single();
 
     if (error) throw error;
+    notifyDbMutated('personnel_ledger', 'POST');
+    return inserted.id;
+  },
+
+  settleAllPersonnelBalance: async (personnelId, outstandingAmount, { date, notes } = {}) => {
+    if (!personnelId) throw new Error("Personnel ID is required");
+    const parsedAmount = Number(outstandingAmount);
+    if (isNaN(parsedAmount) || parsedAmount <= 0) throw new Error("No unpaid balance to clear");
+
+    const { data: inserted, error } = await supabase.from('personnel_ledger').insert({
+      personnel_id: personnelId,
+      date: date || new Date().toISOString().slice(0, 10),
+      type: "payment",
+      amount: parsedAmount,
+      notes: notes?.trim() || "Bulk Settlement — Cleared all unpaid balance"
+    }).select().single();
+
+    if (error) throw error;
+    notifyDbMutated('personnel_ledger', 'POST');
     return inserted.id;
   },
 
@@ -279,18 +298,21 @@ export const financeService = {
 
     const { error } = await supabase.from('personnel_ledger').update(updateData).eq('id', id);
     if (error) throw error;
+    notifyDbMutated('personnel_ledger', 'PATCH');
   },
 
   deletePersonnelLedgerEntry: async (id) => {
     const { error } = await supabase.from('personnel_ledger').delete().eq('id', id);
     if (error) throw error;
+    notifyDbMutated('personnel_ledger', 'DELETE');
   },
 
   subscribePersonnelLedger: (personnelId, callback) => {
+    let mounted = true;
     const sortLedger = (a, b) => {
       const dateCompare = (a.date || "").localeCompare(b.date || "");
       if (dateCompare !== 0) return dateCompare;
-      
+
       const numA = parseInt(String(a.trips?.trip_number || a.notes?.match(/Trip (\d+)/)?.[1] || "0").replace(/\D/g, ""), 10) || 0;
       const numB = parseInt(String(b.trips?.trip_number || b.notes?.match(/Trip (\d+)/)?.[1] || "0").replace(/\D/g, ""), 10) || 0;
       if (numA !== numB) return numA - numB;
@@ -300,32 +322,45 @@ export const financeService = {
       return 0;
     };
 
-    supabase.from('personnel_ledger').select('*, trips(trip_number)').eq('personnel_id', personnelId).then(({ data, error }) => {
-      if (!error && data) {
+    const refresh = async () => {
+      const { data, error } = await supabase
+        .from('personnel_ledger')
+        .select('*, trips(trip_number)')
+        .eq('personnel_id', personnelId);
+      if (!error && data && mounted) {
         data.sort(sortLedger);
         callback(data);
       }
-    });
+    };
+
+    refresh();
 
     const channel = supabase
       .channel(`public:personnel_ledger:personnel_id=eq.${personnelId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'personnel_ledger', filter: `personnel_id=eq.${personnelId}` }, async () => {
-        const { data } = await supabase.from('personnel_ledger').select('*, trips(trip_number)').eq('personnel_id', personnelId);
-        if (data) {
-          data.sort(sortLedger);
-          callback(data);
-        }
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'personnel_ledger', filter: `personnel_id=eq.${personnelId}` }, refresh)
       .subscribe();
-      
-    return () => supabase.removeChannel(channel);
+
+    const handleMutation = (e) => {
+      const tbl = e?.detail?.table;
+      if (!tbl || tbl === 'personnel_ledger' || tbl === 'trips') {
+        refresh();
+      }
+    };
+    window.addEventListener('db_mutated', handleMutation);
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('db_mutated', handleMutation);
+      supabase.removeChannel(channel);
+    };
   },
 
   subscribeAllPersonnelLedger: (callback) => {
+    let mounted = true;
     const sortLedger = (a, b) => {
       const dateCompare = (a.date || "").localeCompare(b.date || "");
       if (dateCompare !== 0) return dateCompare;
-      
+
       const numA = parseInt(String(a.trips?.trip_number || a.notes?.match(/Trip (\d+)/)?.[1] || "0").replace(/\D/g, ""), 10) || 0;
       const numB = parseInt(String(b.trips?.trip_number || b.notes?.match(/Trip (\d+)/)?.[1] || "0").replace(/\D/g, ""), 10) || 0;
       if (numA !== numB) return numA - numB;
@@ -335,24 +370,33 @@ export const financeService = {
       return 0;
     };
 
-    supabase.from('personnel_ledger').select('*, trips(trip_number)').then(({ data, error }) => {
-      if (!error && data) {
+    const refresh = async () => {
+      const { data, error } = await supabase.from('personnel_ledger').select('*, trips(trip_number)');
+      if (!error && data && mounted) {
         data.sort(sortLedger);
         callback(data);
       }
-    });
+    };
+
+    refresh();
 
     const channel = supabase
       .channel('public:personnel_ledger')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'personnel_ledger' }, async () => {
-        const { data } = await supabase.from('personnel_ledger').select('*, trips(trip_number)');
-        if (data) {
-          data.sort(sortLedger);
-          callback(data);
-        }
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'personnel_ledger' }, refresh)
       .subscribe();
-      
-    return () => supabase.removeChannel(channel);
+
+    const handleMutation = (e) => {
+      const tbl = e?.detail?.table;
+      if (!tbl || tbl === 'personnel_ledger' || tbl === 'trips') {
+        refresh();
+      }
+    };
+    window.addEventListener('db_mutated', handleMutation);
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('db_mutated', handleMutation);
+      supabase.removeChannel(channel);
+    };
   }
 };

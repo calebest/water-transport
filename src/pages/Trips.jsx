@@ -446,6 +446,7 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
           personnel={personnel}
           vehicles={vehicles}
           brokers={brokers}
+          settings={settings}
           initial={duplicateTrip || undefined}
           onSave={handleAdd}
           onCancel={() => { setAddOpen(false); setDuplicateTrip(null); }}
@@ -469,7 +470,7 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
               : editTrip?.approvalStatus === "pending" ? "Edit Pending Trip (Submit for Approval)"
                 : "Propose Trip Edit (requires approval)"
         } wide>
-        {editTrip && <TripForm locations={locations} personnel={personnel} vehicles={vehicles} brokers={brokers} initial={editTrip} onSave={handleEdit} onCancel={() => setEditTrip(null)} />}
+        {editTrip && <TripForm locations={locations} personnel={personnel} vehicles={vehicles} brokers={brokers} settings={settings} initial={editTrip} onSave={handleEdit} onCancel={() => setEditTrip(null)} />}
       </Modal>
       <Modal open={!!delTrip} onClose={() => setDelTrip(null)} title="Delete Trip">
         {delTrip && (

@@ -73,7 +73,7 @@ const syncLedgers = async (tripId, data, isApproved) => {
   const processExpense = async (label, amount, payer) => {
     const amt = Number(amount || 0);
     if (amt <= 0) return;
-    
+
     if (payer === 'Broker' && data.brokerId) {
       await supabase.from('broker_ledger').insert({ trip_id: tripId, broker_id: data.brokerId, date, type: "expense_paid", amount: amt, notes: `Trip ${data.tripNumber || ""} - ${label} Paid` });
     } else if (payer === 'Driver' && data.driverId) {
@@ -87,7 +87,7 @@ const syncLedgers = async (tripId, data, isApproved) => {
     const value = Number((k === "petrol" ? (exp.petrol ?? exp.fuel) : exp[k]) || 0);
     const payer = payersObj[k] || defaultPayer;
     const label = k.charAt(0).toUpperCase() + k.slice(1);
-    
+
     if (value > 0) {
       // Direct mappings: Driver expense goes to Driver Earnings, Conductor to Conductor
       if (k === 'driver' && data.driverId) {
@@ -104,6 +104,54 @@ const syncLedgers = async (tripId, data, isApproved) => {
   for (const c of splitCustomExpenses(exp.custom || []).operating) {
     const payer = c.paidBy || defaultPayer;
     await processExpense(c.label || "Custom", c.amount, payer);
+  }
+
+  await syncTripPersonnelPayments(tripId, data.status, date, data.tripNumber);
+  notifyDbMutated('personnel_ledger', 'PATCH');
+};
+
+const syncTripPersonnelPayments = async (tripId, status, tripDate = null, tripNumber = null) => {
+  await supabase
+    .from('personnel_ledger')
+    .delete()
+    .eq('trip_id', tripId)
+    .eq('type', 'payment');
+
+  if (status !== 'Paid') return;
+
+  const { data: earnings, error } = await supabase
+    .from('personnel_ledger')
+    .select('personnel_id, amount, date')
+    .eq('trip_id', tripId)
+    .eq('type', 'earning');
+
+  if (error || !earnings || earnings.length === 0) return;
+
+  const totalsByPerson = new Map();
+  let fallbackDate = tripDate;
+  earnings.forEach((row) => {
+    if (!row.personnel_id) return;
+    if (!fallbackDate && row.date) fallbackDate = row.date;
+    totalsByPerson.set(
+      row.personnel_id,
+      (totalsByPerson.get(row.personnel_id) || 0) + Number(row.amount || 0)
+    );
+  });
+
+  const payDate = fallbackDate || new Date().toISOString().slice(0, 10);
+  const label = tripNumber ? `Trip ${tripNumber}` : `Trip`;
+
+  for (const [personId, totalAmount] of totalsByPerson.entries()) {
+    if (totalAmount > 0) {
+      await supabase.from('personnel_ledger').insert({
+        trip_id: tripId,
+        personnel_id: personId,
+        date: payDate,
+        type: 'payment',
+        amount: totalAmount,
+        notes: `${label} - Auto-paid (Trip Paid)`,
+      });
+    }
   }
 };
 
@@ -174,7 +222,7 @@ export const tripService = {
     const fields = calcFields(data);
     // Approved immediately if user is admin/owner or Direct Approval Workflow is enabled
     const isApproved = Boolean(isAdmin || directApproval);
-    
+
     let tripData = applyEarningsSnapshot({
       ...data,
       ...fields,
@@ -194,7 +242,7 @@ export const tripService = {
       .single();
 
     if (error) throw error;
-    
+
     await syncLedgers(inserted.id, tripData, isApproved);
     activityLogService.log({
       action: "trip_created",
@@ -351,7 +399,7 @@ export const tripService = {
         approvalStatus: "approved",
         rejectionReason: null,
       }, earningsRate ?? trip.earningsRate ?? trip.earningsAmount);
-      
+
       const { error } = await db.from('trips').update(toDB(tripData)).eq('id', id);
       if (error) throw error;
       await syncLedgers(id, { ...trip, ...tripData }, true);
@@ -426,6 +474,12 @@ export const tripService = {
   markPaid: async (id, amountPaid, status) => {
     const db = getDb();
     const isPaid = status === "Paid";
+    const { data: tripRow } = await db
+      .from('trips')
+      .select('date, trip_number, approval_status')
+      .eq('id', id)
+      .maybeSingle();
+
     const { error } = await db.from('trips').update({
       amount_paid: Number(amountPaid),
       status,
@@ -434,6 +488,10 @@ export const tripService = {
       paid_at: isPaid ? new Date().toISOString() : null,
     }).eq('id', id);
     if (error) throw error;
+
+    if (!tripRow || !tripRow.approval_status || tripRow.approval_status === 'approved' || tripRow.approval_status === 'pending_edit') {
+      await syncTripPersonnelPayments(id, status, tripRow?.date || null, tripRow?.trip_number || null);
+    }
     notifyDbMutated('trips', 'PATCH');
   },
 

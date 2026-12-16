@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { settingsService } from "../services/settings";
 import { DASHBOARD_THEMES } from "../utils/dashboardThemes";
@@ -30,20 +30,17 @@ export default function SettingsPage({
   // AI Assistant Master Toggle
   const aiEnabledSetting = settings?.enableAIAssistant !== false &&
     (typeof window === "undefined" || localStorage.getItem("wt_enable_ai_assistant") !== "false");
-  const [localAIEnabled, setLocalAIEnabled] = useState(aiEnabledSetting);
-
-  useEffect(() => {
-    setLocalAIEnabled(aiEnabledSetting);
-  }, [aiEnabledSetting]);
+  const [aiEnabledOverride, setAiEnabledOverride] = useState(null);
+  const localAIEnabled = aiEnabledOverride ?? aiEnabledSetting;
 
   const toggleAIAssistant = async () => {
     if ((!isAdmin && !isOwner) || saving) return;
     const nextVal = !localAIEnabled;
-    setLocalAIEnabled(nextVal);
+    setAiEnabledOverride(nextVal);
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("wt_enable_ai_assistant", String(nextVal));
-      } catch (e) {}
+      } catch { /* ignore storage errors */ }
     }
     setKeyToast(nextVal ? "Bolas AI enabled across the system!" : "Bolas AI turned off across the system.");
     setTimeout(() => setKeyToast(""), 3500);
@@ -56,6 +53,29 @@ export default function SettingsPage({
   };
 
   const directApproval = !!settings?.directApproval;
+  const [dieselPriceDraft, setDieselPriceDraft] = useState(null);
+  const dieselPrice = dieselPriceDraft ?? (
+    settings?.dieselPricePerLitre !== undefined && settings?.dieselPricePerLitre !== null
+      ? String(settings.dieselPricePerLitre)
+      : ""
+  );
+  const [dieselToast, setDieselToast] = useState("");
+
+  const handleSaveDieselPrice = async () => {
+    if (!isAdmin || saving) return;
+    setSaving(true);
+    try {
+      const numeric = dieselPrice === "" ? 0 : Math.max(0, Number(dieselPrice) || 0);
+      await settingsService.update({ dieselPricePerLitre: numeric });
+      setDieselToast("Diesel price per litre updated!");
+      setTimeout(() => setDieselToast(""), 3500);
+    } catch (e) {
+      console.error(e);
+      alert("Failed to update diesel price");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const currentThemeId = settings?.dashboardTheme || (typeof window !== "undefined" ? localStorage.getItem("wt_dashboard_theme") : "glacier") || "glacier";
   const [activeThemeId, setActiveThemeId] = useState(currentThemeId);
@@ -102,7 +122,7 @@ export default function SettingsPage({
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("wt_dashboard_theme", themeId);
-      } catch (e) {}
+      } catch { /* ignore storage errors */ }
     }
 
     const selectedTheme = DASHBOARD_THEMES.find(t => t.id === themeId);
@@ -183,11 +203,10 @@ export default function SettingsPage({
                 role="button"
                 tabIndex={0}
                 onClick={() => handleSelectTheme(theme.id)}
-                className={`p-4 sm:p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between text-left relative overflow-hidden group ${
-                  isSelected
+                className={`p-4 sm:p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between text-left relative overflow-hidden group ${isSelected
                     ? "border-sky-500 bg-sky-50/40 shadow-md ring-2 ring-sky-500/20"
                     : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50 shadow-2xs"
-                }`}
+                  }`}
               >
                 <div>
                   {/* Swatches preview ribbon */}
@@ -236,11 +255,10 @@ export default function SettingsPage({
                       e.stopPropagation();
                       handleSelectTheme(theme.id);
                     }}
-                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      isSelected
+                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${isSelected
                         ? "bg-sky-600 text-white shadow-xs"
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700"
-                    }`}
+                      }`}
                   >
                     {isSelected ? "✓ Active" : "Select Theme"}
                   </button>
@@ -285,26 +303,23 @@ export default function SettingsPage({
       )}
 
       {/* ── SECTION 3: BOLAS AI ASSISTANT & GOOGLE GEMINI CONFIGURATION ── */}
-      <div className={`rounded-3xl border bg-white p-6 sm:p-7 shadow-sm space-y-5 transition-all ${
-        localAIEnabled ? "border-indigo-200/90" : "border-slate-200"
-      }`}>
+      <div className={`rounded-3xl border bg-white p-6 sm:p-7 shadow-sm space-y-5 transition-all ${localAIEnabled ? "border-indigo-200/90" : "border-slate-200"
+        }`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-100">
           <div className="flex items-start gap-3">
-            <div className={`h-11 w-11 rounded-2xl flex items-center justify-center text-xl shadow-xs shrink-0 transition-colors ${
-              localAIEnabled
+            <div className={`h-11 w-11 rounded-2xl flex items-center justify-center text-xl shadow-xs shrink-0 transition-colors ${localAIEnabled
                 ? "bg-gradient-to-br from-indigo-600 to-sky-600 text-white"
                 : "bg-slate-100 text-slate-400"
-            }`}>
+              }`}>
               🤖
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-slate-900">Bolas AI Assistant</h3>
-                <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                  localAIEnabled
+                <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${localAIEnabled
                     ? "bg-emerald-100 text-emerald-800 border-emerald-200"
                     : "bg-slate-100 text-slate-600 border-slate-200"
-                }`}>
+                  }`}>
                   {localAIEnabled ? "Active" : "Turned Off"}
                 </span>
                 {localAIEnabled && (
@@ -327,16 +342,14 @@ export default function SettingsPage({
               type="button"
               onClick={toggleAIAssistant}
               disabled={(!isAdmin && !isOwner) || saving}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer ${
-                localAIEnabled ? "bg-indigo-600" : "bg-slate-300"
-              }`}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer ${localAIEnabled ? "bg-indigo-600" : "bg-slate-300"
+                }`}
               aria-pressed={localAIEnabled}
               aria-label="Toggle Bolas AI Assistant"
             >
               <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-xs ${
-                  localAIEnabled ? "translate-x-6" : "translate-x-1"
-                }`}
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-xs ${localAIEnabled ? "translate-x-6" : "translate-x-1"
+                  }`}
               />
             </button>
 
@@ -411,11 +424,10 @@ export default function SettingsPage({
             </div>
 
             {testResult && (
-              <div className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between ${
-                testResult.ok
+              <div className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between ${testResult.ok
                   ? "bg-emerald-50 border-emerald-200 text-emerald-900"
                   : "bg-rose-50 border-rose-200 text-rose-900"
-              }`}>
+                }`}>
                 <div className="flex items-center gap-2">
                   <span>{testResult.ok ? "✅" : "⚠️"}</span>
                   <div>
@@ -451,7 +463,61 @@ export default function SettingsPage({
         )}
       </div>
 
-      {/* ── SECTION 4: SYSTEM APPROVALS ── */}
+      {/* ── SECTION 4: DIESEL PRICE PER LITRE ── */}
+      <div className="rounded-3xl border border-amber-200/80 bg-gradient-to-br from-amber-50/60 via-white to-orange-50/30 p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-widest text-amber-600">Fuel Rate</p>
+            <h3 className="mt-1 text-base font-bold text-slate-800">Diesel Price per Litre (KES / L)</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Referenced by the Add Trip form to automatically calculate litres used from the diesel amount entered.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative w-36">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">KES</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                disabled={!isAdmin || saving}
+                value={dieselPrice}
+                onChange={(e) => setDieselPriceDraft(e.target.value)}
+                placeholder="e.g. 175"
+                className="w-full rounded-xl border border-amber-300 bg-white pl-11 pr-7 py-2 text-sm font-mono font-black text-slate-800 focus:border-amber-500 focus:outline-none disabled:bg-slate-50"
+              />
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">/L</span>
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleSaveDieselPrice}
+                disabled={saving}
+                className="rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-60 cursor-pointer"
+              >
+                {saving ? "Saving…" : "Update"}
+              </button>
+            )}
+          </div>
+        </div>
+        {dieselToast && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
+            ✅ {dieselToast}
+          </div>
+        )}
+        {Number(dieselPrice) > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-100 text-xs text-slate-600">
+            <span className="font-semibold text-amber-900">Quick Reference:</span>
+            {[2000, 5000, 10000].map((sample) => (
+              <span key={sample} className="rounded-lg bg-white border border-amber-200 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-700">
+                KES {sample.toLocaleString()} = {(sample / Number(dieselPrice)).toFixed(2)} L
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ── SECTION 5: SYSTEM APPROVALS ── */}
       <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
