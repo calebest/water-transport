@@ -21,20 +21,20 @@ const apiFallback = () => ({
 
           const handlerPath = path.resolve('.' + req.url.split('?')[0] + '.js');
           const { default: handler } = await import(`file://${handlerPath}?update=${Date.now()}`);
-          
+
           let body = '';
           req.on('data', chunk => { body += chunk.toString(); });
           req.on('end', async () => {
             if (body) {
-              try { req.body = JSON.parse(body); } catch(e) {}
+              try { req.body = JSON.parse(body); } catch (e) { }
             }
-            
+
             res.status = (code) => { res.statusCode = code; return res; };
             res.json = (data) => {
               res.setHeader('Content-Type', 'application/json');
               res.end(JSON.stringify(data));
             };
-            
+
             await handler(req, res);
           });
           return;
@@ -73,6 +73,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Cache all app shell assets
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Network-first for Supabase API (always try fresh data, fall back to cache)
@@ -98,4 +99,4 @@ export default defineConfig({
       },
     }),
   ],
-})
+})

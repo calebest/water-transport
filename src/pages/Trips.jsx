@@ -18,7 +18,7 @@ const APPROVAL_BADGE = {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function TripsPage({ trips, locations, vehicles, personnel = [], brokers = [], settings, onOpenTripReview, refreshTrips, globalVehicle, setGlobalVehicle }) {
-  const { isAdmin, isOwner, isPrivileged, canAddTrips, userId } = useAuth();
+  const { isAdmin, isPrivileged, canAddTrips, userId } = useAuth();
   const [addOpen, setAddOpen] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
   const [duplicateTrip, setDuplicateTrip] = useState(null);
@@ -35,6 +35,7 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
   const [bulkDateGroup, setBulkDateGroup] = useState(null);
   const [bulkNewDate, setBulkNewDate] = useState("");
   const [bulkDateSaving, setBulkDateSaving] = useState(false);
+  const [editBatchGroup, setEditBatchGroup] = useState(null);
 
   // Persist state
   useEffect(() => {
@@ -146,7 +147,16 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
 
   const handleSaveBatch = async (payloads) => {
     for (const p of payloads) {
-      await tripService.add(p, { userId, isAdmin: isPrivileged, directApproval: settings?.directApproval });
+      if (p._existingId) {
+        const { _existingId, _existingTrip, ...cleanPayload } = p;
+        await tripService.update(_existingId, cleanPayload, {
+          isAdmin: isPrivileged,
+          directApproval: settings?.directApproval,
+          isPending: _existingTrip?.approvalStatus === "pending" || _existingTrip?.approvalStatus === "rejected",
+        });
+      } else {
+        await tripService.add(p, { userId, isAdmin: isPrivileged, directApproval: settings?.directApproval });
+      }
     }
     if (refreshTrips) refreshTrips();
   };
@@ -396,6 +406,7 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
                   setBulkDateGroup(g);
                   setBulkNewDate(g.date);
                 }}
+                onEditBatch={(g) => setEditBatchGroup(g)}
               />
             ))}
           </div>
@@ -532,16 +543,21 @@ export default function TripsPage({ trips, locations, vehicles, personnel = [], 
         />
       </Modal>
 
-      <BatchTripModal
-        open={batchOpen}
-        onClose={() => setBatchOpen(false)}
-        onSaveBatch={handleSaveBatch}
-        vehicles={vehicles}
-        locations={locations}
-        personnel={personnel}
-        brokers={brokers}
-        settings={settings}
-      />
+      {(batchOpen || !!editBatchGroup) && (
+        <BatchTripModal
+          key={editBatchGroup ? `edit-${editBatchGroup.date}` : "new-batch"}
+          open={batchOpen || !!editBatchGroup}
+          onClose={() => { setBatchOpen(false); setEditBatchGroup(null); }}
+          onSaveBatch={handleSaveBatch}
+          vehicles={vehicles}
+          locations={locations}
+          personnel={personnel}
+          brokers={brokers}
+          settings={settings}
+          existingTrips={trips}
+          editGroup={editBatchGroup}
+        />
+      )}
       <Modal open={!!editTrip} onClose={() => setEditTrip(null)}
         title={
           isPrivileged ? "Edit Trip"
@@ -747,7 +763,7 @@ function CollapseAllButton() {
 }
 
 // ─── Trip Group (date-grouped list) ──────────────────────────────────────────
-export function TripGroup({ group, isAdmin, onEdit, onDel, onStatusChange, markingPaid, onApprove, onReject, userId, canAddTrips, onOpenTripReview, onDuplicate, onBulkDateChange }) {
+export function TripGroup({ group, isAdmin, onEdit, onDel, onStatusChange, markingPaid, onApprove, onReject, userId, canAddTrips, onOpenTripReview, onDuplicate, onBulkDateChange, onEditBatch }) {
   const [expanded, setExpanded] = useState(true);
 
   // Listen to global collapse/expand events
@@ -799,10 +815,25 @@ export function TripGroup({ group, isAdmin, onEdit, onDel, onStatusChange, marki
                     e.stopPropagation();
                     onBulkDateChange(group);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
                   title="Change date for all trips in this group"
+                  aria-label="Change date for all trips in this group"
                 >
-                  📅 Change Date
+                  📅
+                </button>
+              )}
+              {isAdmin && onEditBatch && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEditBatch(group);
+                  }}
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
+                  title="Edit all trips in this date batch"
+                  aria-label="Edit all trips in this date batch"
+                >
+                  ✏️
                 </button>
               )}
             </div>

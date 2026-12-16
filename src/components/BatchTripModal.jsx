@@ -1,12 +1,7 @@
 import { useState, useMemo } from "react";
 import { Modal } from "./ui";
-import { today, fmt, FIXED_EXPENSE_KEYS, EXPENSE_LABELS } from "../utils/helpers";
-
-/* ─── Expense config ─────────────────────────────────────────────────────── */
-const EXPENSE_ICONS = {
-  diesel: "⛽", water: "💧", police: "👮",
-  driver: "🚗", conductor: "🎟️", repairs: "🔧", petrol: "⛽",
-};
+import { today, fmt, buildLocationName } from "../utils/helpers";
+import { locationService } from "../services/locations";
 
 /* ─── Empty row factory ──────────────────────────────────────────────────── */
 const createEmptyTripRow = (index, defaultLorry = "", defaultDate = today(), nextTripNum = 1) => ({
@@ -51,13 +46,31 @@ export default function BatchTripModal({
   brokers = [],
   onSaveBatch,
   existingTrips = [],
+  editGroup = null,
 }) {
+  const isEditBatch = Boolean(editGroup?.trips?.length);
   const defaultLorry = vehicles[0]?.plate || "";
-  const [commonDate, setCommonDate] = useState(today());
-  const [commonLorry, setCommonLorry] = useState(defaultLorry);
-  const [commonDriverId, setCommonDriverId] = useState("");
-  const [commonConductorId, setCommonConductorId] = useState("");
-  const [commonBrokerId, setCommonBrokerId] = useState("");
+  const [commonDate, setCommonDate] = useState(() => editGroup?.date || today());
+  const [commonLorry, setCommonLorry] = useState(() => {
+    if (!editGroup?.trips?.length) return defaultLorry;
+    const plates = [...new Set(editGroup.trips.map((t) => t.lorry).filter(Boolean))];
+    return plates.length === 1 ? plates[0] : defaultLorry;
+  });
+  const [commonDriverId, setCommonDriverId] = useState(() => {
+    if (!editGroup?.trips?.length) return "";
+    const ids = [...new Set(editGroup.trips.map((t) => t.driverId || ""))];
+    return ids.length === 1 ? ids[0] : "";
+  });
+  const [commonConductorId, setCommonConductorId] = useState(() => {
+    if (!editGroup?.trips?.length) return "";
+    const ids = [...new Set(editGroup.trips.map((t) => t.conductorId || ""))];
+    return ids.length === 1 ? ids[0] : "";
+  });
+  const [commonBrokerId, setCommonBrokerId] = useState(() => {
+    if (!editGroup?.trips?.length) return "";
+    const ids = [...new Set(editGroup.trips.map((t) => t.brokerId || ""))];
+    return ids.length === 1 ? ids[0] : "";
+  });
   const [saving, setSaving] = useState(false);
   const [expandedCards, setExpandedCards] = useState({});
 
@@ -74,11 +87,41 @@ export default function BatchTripModal({
     return maxNum + 1 + offset;
   };
 
-  const [rows, setRows] = useState(() => [
-    createEmptyTripRow(0, defaultLorry, today(), 1),
-    createEmptyTripRow(1, defaultLorry, today(), 2),
-    createEmptyTripRow(2, defaultLorry, today(), 3),
-  ]);
+  const [rows, setRows] = useState(() => {
+    if (editGroup?.trips?.length) {
+      return editGroup.trips.map((t) => ({
+        id: t.id,
+        _existingTrip: t,
+        date: t.date || editGroup.date,
+        lorry: t.lorry || defaultLorry,
+        tripNumber: t.tripNumber || "001",
+        location: t.location || "",
+        revenue: t.revenue ?? "",
+        status: t.status || "Pending",
+        diesel: t.expenses?.diesel ?? "",
+        water: t.expenses?.water ?? "",
+        police: t.expenses?.police ?? "",
+        driver: t.expenses?.driver ?? "",
+        conductor: t.expenses?.conductor ?? "",
+        repairs: t.expenses?.repairs ?? "",
+        petrol: t.expenses?.petrol ?? t.expenses?.fuel ?? "",
+        customExpenses: (t.expenses?.custom || []).map((c) => ({
+          label: c.label || "",
+          amount: c.amount ?? "",
+          paidBy: c.paidBy || "Company",
+        })),
+        driverId: t.driverId || "",
+        conductorId: t.conductorId || "",
+        brokerId: t.brokerId || "",
+        notes: "",
+      }));
+    }
+    return [
+      createEmptyTripRow(0, defaultLorry, today(), 1),
+      createEmptyTripRow(1, defaultLorry, today(), 2),
+      createEmptyTripRow(2, defaultLorry, today(), 3),
+    ];
+  });
 
   /* Toggle expense section visibility per card */
   const toggleExpand = (id) => setExpandedCards((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -95,7 +138,20 @@ export default function BatchTripModal({
     );
   };
 
+  const [inlineAddRowId, setInlineAddRowId] = useState(null);
+  const [newLocParent, setNewLocParent] = useState("");
+  const [newLocName, setNewLocName] = useState("");
+  const [newLocRev, setNewLocRev] = useState("");
+  const [inlineSaving, setInlineSaving] = useState(false);
+
   const handleRowChange = (id, field, value) => {
+    if (field === "location" && value === "ADD_NEW") {
+      setInlineAddRowId(id);
+      setNewLocParent("");
+      setNewLocName("");
+      setNewLocRev("");
+      return;
+    }
     setRows((prev) =>
       prev.map((r) => {
         if (r.id !== id) return r;
@@ -109,6 +165,37 @@ export default function BatchTripModal({
         return updated;
       })
     );
+  };
+
+  const handleCreateInlineLocation = async () => {
+    if (!newLocName.trim() || !newLocRev) {
+      alert("Please enter both location name and revenue.");
+      return;
+    }
+    setInlineSaving(true);
+    try {
+      const fullName = buildLocationName(newLocParent, newLocName.trim());
+      await locationService.add({
+        name: fullName,
+        revenue: Number(newLocRev),
+      });
+      const targetRowId = inlineAddRowId;
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === targetRowId
+            ? { ...r, location: fullName, revenue: Number(newLocRev) }
+            : r
+        )
+      );
+      setInlineAddRowId(null);
+      setNewLocParent("");
+      setNewLocName("");
+      setNewLocRev("");
+    } catch (err) {
+      alert("Error creating location: " + err.message);
+    } finally {
+      setInlineSaving(false);
+    }
   };
 
   /* Custom expense helpers */
@@ -198,7 +285,9 @@ export default function BatchTripModal({
     setSaving(true);
     try {
       const payloads = rows.map((r) => {
+        const prevExp = r._existingTrip?.expenses || {};
         const expenses = {
+          ...prevExp,
           diesel: Number(r.diesel || 0) || "",
           water: Number(r.water || 0) || "",
           police: Number(r.police || 0) || "",
@@ -208,24 +297,27 @@ export default function BatchTripModal({
           petrol: Number(r.petrol || 0) || "",
           custom: (r.customExpenses || [])
             .filter((c) => c.label && Number(c.amount || 0) > 0)
-            .map((c) => ({ label: c.label, amount: Number(c.amount), paidBy: "Company" })),
-          _payers: {},
-          _defaultPayer: "Company",
+            .map((c) => ({ label: c.label, amount: Number(c.amount), paidBy: c.paidBy || prevExp._defaultPayer || "Company" })),
+          _payers: prevExp._payers || {},
+          _defaultPayer: prevExp._defaultPayer || "Company",
         };
 
         return {
+          ...(r._existingTrip ? { _existingId: r._existingTrip.id, _existingTrip: r._existingTrip } : {}),
           date: r.date || commonDate,
           lorry: r.lorry || commonLorry || defaultLorry,
           tripNumber: String(r.tripNumber || "001").padStart(3, "0"),
           location: r.location,
           revenue: Number(r.revenue),
           status: r.status || "Pending",
-          amountPaid: r.status === "Paid" ? Number(r.revenue) : 0,
-          driverId: commonDriverId || null,
-          conductorId: commonConductorId || null,
-          brokerId: commonBrokerId || null,
+          amountPaid: r.status === "Paid" ? Number(r.revenue) : (r._existingTrip?.amountPaid || 0),
+          driverId: commonDriverId || r.driverId || null,
+          conductorId: commonConductorId || r.conductorId || null,
+          brokerId: commonBrokerId || r.brokerId || null,
+          odometerStart: r._existingTrip?.odometerStart ?? null,
+          odometerEnd: r._existingTrip?.odometerEnd ?? null,
           expenses,
-          deductions: { loanRecovery: 0, advanceRecovery: 0, other: 0 },
+          deductions: r._existingTrip?.deductions || { loanRecovery: 0, advanceRecovery: 0, other: 0 },
         };
       });
 
@@ -240,7 +332,12 @@ export default function BatchTripModal({
 
   /* ═══════════════════════════════════════════════════════════════════════ */
   return (
-    <Modal open={open} onClose={onClose} title="⚡ Batch Multi-Trip Entry" wide>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={isEditBatch ? `✏️ Edit Batch — ${editGroup.date} (${editGroup.trips.length} trips)` : "⚡ Batch Multi-Trip Entry"}
+      wide
+    >
       <div className="space-y-5">
 
         {/* ─── Pinned Live Summary ──────────────────────────────────────── */}
@@ -451,6 +548,7 @@ export default function BatchTripModal({
                         {locations.map((loc) => (
                           <option key={loc.id} value={loc.name}>{loc.name} — {fmt(loc.revenue)}</option>
                         ))}
+                        <option value="ADD_NEW" className="font-bold text-emerald-700">+ Add New Location...</option>
                       </select>
                     </div>
 
@@ -589,6 +687,66 @@ export default function BatchTripModal({
           </p>
         </div>
 
+        {/* Inline Add Location Box */}
+        {inlineAddRowId && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-black uppercase tracking-wider text-emerald-800">
+                + Create New Destination / Route
+              </p>
+              <button
+                type="button"
+                onClick={() => setInlineAddRowId(null)}
+                className="text-xs font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input
+                type="text"
+                placeholder="Parent area (optional)"
+                value={newLocParent}
+                onChange={(e) => setNewLocParent(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-emerald-400"
+              />
+              <input
+                type="text"
+                placeholder="Location / Route name *"
+                value={newLocName}
+                onChange={(e) => setNewLocName(e.target.value)}
+                autoFocus
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-400"
+              />
+              <input
+                type="number"
+                min="0"
+                placeholder="Default Revenue (KES) *"
+                value={newLocRev}
+                onChange={(e) => setNewLocRev(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-mono font-bold text-slate-800 outline-none focus:border-emerald-400"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setInlineAddRowId(null)}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={inlineSaving}
+                onClick={handleCreateInlineLocation}
+                className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+              >
+                {inlineSaving ? "Saving…" : "Create & Select"}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* ─── Bottom Actions ──────────────────────────────────────────── */}
         <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-2">
           <button
@@ -605,7 +763,7 @@ export default function BatchTripModal({
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-black shadow-md shadow-emerald-600/25 transition-all cursor-pointer disabled:opacity-50"
           >
             <span>{saving ? "⏳" : "✓"}</span>
-            <span>{saving ? `Saving ${rows.length} Trips…` : `Save All ${rows.length} Trips`}</span>
+            <span>{saving ? `Saving ${rows.length} Trips…` : isEditBatch ? `Save All ${rows.length} Changes` : `Save All ${rows.length} Trips`}</span>
           </button>
         </div>
       </div>
